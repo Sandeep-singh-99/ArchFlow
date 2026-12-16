@@ -44,3 +44,5 @@ tests/*
 !tests/loader.mjs
 !tests/studioChat.test.ts
 !tests/autoConnectPreview.test.ts
+
+PORTFOLIO.md

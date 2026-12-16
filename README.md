@@ -1,114 +1,94 @@
-# ArchFlow — Visual Database Schema Flow & Architecture Studio
+# ArchFlow
 
-A modern, visual node-based studio for designing relational database schemas, foreign key flows, and NoSQL data models powered by **React Flow**, **Convex**, and **Google Gemini AI**.
+Visual database design studio for SQL and NoSQL schemas.
 
-Model entity relationships, trace CASCADE drop flows, enforce referential integrity, and export production-ready SQL and NoSQL DDL with one click.
+I built ArchFlow to help developers design the database for their own projects. It gives them a place to sketch the data model before writing migrations, understand how tables or collections fit together, and review the effects of a change as the application grows.
 
----
+![ArchFlow landing page and interactive database flow lab](./screenshot/image.png)
 
-![image](./screenshot/image.png)
+[Portfolio case study](./PORTFOLIO.md) · [Local setup](#getting-started)
 
-## 🚀 Key Features
+## The problem
 
-### 1. Interactive Database Flow Canvas
-- Built with **React Flow (@xyflow/react v12)** with smooth panning, zooming, mini-map navigation, and one-click auto-layout via **Dagre**.
-- Dual schema support: seamlessly switch between **SQL Relational** and **NoSQL Document** architectures.
+A static ER diagram can show that two tables are related, but it often leaves developers to find the exact foreign key, trace downstream dependencies, and write matching database definitions by hand. ArchFlow stores the schema and its relationships as an editable graph that also drives impact previews and exports.
 
-### 2. Comprehensive Node Modeling
-- **Relational SQL Entities:** `Tables` (typed columns, Primary Key, Foreign Key, Unique, and Nullable constraints), `Views`, `Indexes`, `Functions`, `Triggers`, and `Enums`.
-- **Document NoSQL Entities:** `Collections`, `Documents`, `Embedded Objects`, `References`, and `Validation Schemas`.
-- **Shared Design Entities:** `Sticky Notes`, `Domain Schema Headers`, and `Text Annotations`.
+## How developers use it
 
-### 3. Column-Level ER Relationship Wiring & Cardinality
-- Connect PK to FK handles directly across table nodes.
-- Configure cardinalities (`1:1`, `1:N`, `N:M`, `N:1`) with animated connectors and standard crow's foot notation (`||—|{`, `||—o{`, `||—||`).
+- **Map the data behind a feature.** Start with the entities an application needs, add typed fields, and decide which values are required or unique.
+- **Understand how records connect.** See exactly which foreign key points to which primary key. For example, one customer can place many orders, and each order can contain many line items.
+- **Define rules where the data lives.** Give an order a status enum with allowed values such as `pending`, `paid`, and `shipped`. Add an index for a common lookup, sketch a view for reporting, or decide whether a MongoDB address belongs in an embedded document or a separate collection.
+- **Review changes and carry the design into the project.** Trace the tables and views affected by a proposed drop, then export a diagram for discussion and database definitions for implementation.
 
-### 4. CASCADE Drop Impact Simulator (Referential Integrity Studio)
-- Deep dependency inspection: trace foreign key severing in both directions (`incoming` and `outgoing`), calculate 2nd-level transitive cascades, and detect broken SQL views.
-- Risk severity scoring (`SAFE`, `MODERATE`, `HIGH`) with plain-English impact explanations.
-- Simulated DDL preview for PostgreSQL, MySQL, and MongoDB.
-- Canvas highlighting: temporarily pulses affected tables and views directly on the React Flow canvas.
+## What ArchFlow does
 
-### 5. Multi-Domain Containers & Subgraph Grouping
-- Group related database entities into bounded contexts (e.g., *Auth*, *Billing*, *Orders*, *Inventory*, *Catalog*) with distinct color palettes, domain badges, and drag-together containers.
+- **Model SQL and NoSQL visually.** Drag entities onto a React Flow canvas with pan, zoom, a minimap, and automatic Dagre layout. Model SQL tables with typed columns and key constraints, plus views, indexes, functions, triggers, and enums. Model MongoDB collections, documents, embedded objects, references, indexes, and validation rules.
+- **Connect relationships at the column level.** Wire primary and foreign keys directly and display one-to-one, one-to-many, many-to-one, or many-to-many cardinality with crow’s-foot markers.
+- **Organize large schemas.** Group entities into color-coded domain containers such as Auth, Billing, and Orders. Move related entities together, annotate the canvas with notes and text, and share a read-only project preview.
+- **Preview the impact of a drop.** Trace incoming and outgoing foreign keys, follow transitive dependencies, and flag views that reference affected tables. The CASCADE simulator highlights affected entities, explains the risk as safe, moderate, or high, and previews PostgreSQL, MySQL, or MongoDB commands.
+- **Export code and diagrams.** Generate PostgreSQL, MySQL, or SQLite DDL, Prisma schema definitions, and MongoDB shell scripts with collection validation rules. Import or export Mermaid ER diagrams and export PNG or SVG images for design reviews and documentation.
+- **Draft or extend a schema with AI.** Use a natural-language prompt to propose entities, columns, keys, and relationships. Gemini and LangGraph power the Auto-Connect workflow, which previews proposed changes on the canvas for review before applying them. Studio Chat provides a separate way to discuss the design and use schema tools.
 
-### 6. Production Code Exporters & Mermaid Integration
-- **SQL DDL Exporter:** Generates clean, syntax-highlighted DDL scripts for **PostgreSQL**, **MySQL**, **SQLite**, and **Prisma** schema models with [Shiki](https://shiki.style/).
-- **NoSQL Exporter:** Generates executable **MongoDB** shell scripts and collection validation rules.
-- **Mermaid Import & Export:** Bi-directional import and export of Mermaid ER diagrams.
-- **High-Resolution Image Export:** Export PNG and SVG diagrams for RFCs and repository documentation.
+## System design
 
-### 7. AI Prompt-to-Schema Copilot
-- Natural language to database schema generation powered by Google Gemini AI.
-- Automated schema normalization, primary/foreign key inference, and index optimization.
+```mermaid
+flowchart TD
+    Developer["Developer"] --> Studio["Next.js studio"]
+    Studio -->|"Sign in"| Clerk["Clerk"]
+    Studio --> Canvas["React Flow schema canvas"]
+    Canvas <-->|"Save and load nodes and edges"| Convex[("Convex projects and schema graphs")]
+    Canvas --> Layout["Dagre auto-layout"]
+    Canvas --> Cascade["CASCADE impact preview"]
+    Canvas --> Export["SQL, Prisma, MongoDB, Mermaid, PNG, and SVG exports"]
 
-### 8. Subscription Tiers & Feature Gating
-- **Hobbyist Free:** 1 project quota, visual canvas, and SQL/NoSQL DDL export.
-- **Pro Architect:** 15 projects quota, Multi-Domain grouping, CASCADE Drop Simulator, and Mermaid import/export.
-- **AI Architect Pro:** Unlimited projects (9999), AI Prompt-to-Schema Copilot, and live AI Studio Agent chat.
+    Canvas -->|"Prompt and current schema"| AutoConnect["Next.js AI Auto-Connect API"]
+    AutoConnect <-->|"Generate schema suggestions"| AI["LangGraph and Google Gemini"]
+    AutoConnect -->|"Preview changes for review"| Canvas
 
----
-
-## 💳 Payment & Subscription Architecture (Razorpay)
-
-ArchFlow includes an end-to-end, production-ready subscription and checkout infrastructure powered by **Razorpay**:
-
-```
-[User Clicks Upgrade]
-         │
-         ▼
-[1. Next.js API (/api/razorpay/create-order)] ──► Validates Plan & Generates Razorpay Order ID
-         │
-         ▼
-[2. Razorpay Client SDK Modal] ───────────────► User Completes Payment (UPI, Card, NetBanking)
-         │
-         ▼
-[3. Next.js API (/api/razorpay/verify-payment)] ─► HMAC-SHA256 Cryptographic Signature Verification
-         │
-         ▼
-[4. Convex Backend (api.payments.RecordPayment)] ──► Updates UserTable subscription & resets quotas
+    Studio -->|"Choose a paid plan"| Checkout["Next.js checkout and webhook routes"]
+    Checkout <-->|"Create orders and verify payments"| Razorpay["Razorpay"]
+    Checkout -->|"Record payment and update plan"| Convex
 ```
 
-### 1. Payment Methods Supported
-- **UPI:** Instant payment via Google Pay, PhonePe, Paytm, and BHIM QR.
-- **Credit & Debit Cards:** Visa, MasterCard, RuPay, and Maestro.
-- **NetBanking:** 50+ major Indian banks supported.
-- **Digital Wallets:** Paytm, Mobikwik, and supported net wallets.
+The canvas graph connects these workflows. An enum or foreign key added in the editor becomes part of the saved project and can be used by the relevant exporter. The simulator reads relationships to preview affected entities, and AI suggestions return to the canvas for review before they become part of the design.
 
-### 2. Multi-Cycle Billing & Pricing Plans
-- **Monthly Billing:** 30 days validity per billing cycle.
-- **Yearly Billing:** 365 days validity with ~17% discounted yearly rates.
-- **Promotional Discounts:** Built-in discount percentages with strikethrough original pricing and expiry date countdowns.
-- **In-App Billing History:** Users can view their transaction log, download payment receipts, inspect Razorpay IDs, and track renewal dates in `/dashboard/pricing`.
+## Engineering decisions
 
-### 3. Server-Side Quota Enforcement
-- Gating checks are strictly enforced both client-side via `canAccessFeature()` (`lib/planAccess.tsx`) and server-side in Convex mutations (`convex/agent.ts`).
-- Any attempt to create projects past a tier's quota (`PLAN_QUOTAS[userPlan]`) is rejected at the database level.
+- **Use the graph for both editing and analysis.** Typed nodes represent schema elements, while edges retain the field handles that identify the participating columns. The simulator follows dependency edges with cycle protection, and the export tools use the same canvas data.
+- **Separate editing from persistence.** Next.js and React handle the studio and its controls. Convex stores projects and schema graphs and serves reactive data to the dashboard and studio. Clerk provides sign-in.
+- **Enforce product limits on the server.** The Free tier includes one project, the visual canvas, and database export. Pro adds a 15-project allowance, domain grouping, cascade previews, and Mermaid. The AI tier adds the Copilot and Studio Chat, with a default allowance of 9,999 projects. The UI uses shared feature rules, and Convex checks project limits when users create or duplicate projects.
+- **Verify payments before updating access.** Next.js creates Razorpay orders and uses HMAC-SHA256 to verify payment and webhook signatures. Convex records payments and updates plan access. The billing dashboard shows monthly and yearly access terms, promotional pricing, payment status and transaction IDs, and plan expiry. The admin area manages plans, users, feedback, analytics, and earnings.
 
----
+## Technology stack
 
-## 🛠️ Tech Stack
+- **Frontend:** Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 4, Radix UI, Lucide React, and next-themes
+- **Visual editor and exports:** React Flow 12, Dagre, Shiki, and html-to-image
+- **Backend, sign-in, and payments:** Convex, Clerk, and Razorpay
+- **AI:** Google Gemini, LangChain, and LangGraph
 
-| Category | Technology |
-| :--- | :--- |
-| **Frontend Framework** | [Next.js 16](https://nextjs.org/) (App Router, Turbopack, React 19) |
-| **Language & Typing** | [TypeScript](https://www.typescriptlang.org/) (Strict Mode) |
-| **Visual Canvas** | [@xyflow/react](https://reactflow.dev/) (React Flow v12) |
-| **Graph Auto-Layout** | [Dagre](https://github.com/dagrejs/dagre) |
-| **Real-time Backend** | [Convex v1.28](https://www.convex.dev/) (Serverless Reactive Backend) |
-| **Authentication** | [Clerk](https://clerk.com/) (`@clerk/nextjs`) |
-| **Payments** | [Razorpay](https://razorpay.com/) (Client Checkout SDK + Webhook API) |
-| **AI & LLM Workflows** | [Google Gemini AI](https://ai.google.dev/) (`@google/generative-ai`), LangChain, LangGraph |
-| **Styling & Theme** | [Tailwind CSS 4](https://tailwindcss.com/), Radix UI Primitives, Lucide React, `next-themes` |
-| **Syntax Highlighting** | [Shiki v3](https://shiki.style/) |
-| **Image Rendering** | [html-to-image](https://github.com/bubkoo/html-to-image) |
-| **Security & Inspection** | [Arcjet](https://arcjet.com/) (`@arcjet/next`, `@arcjet/inspect`) |
+## Example workflow
 
----
+In an e-commerce schema, group accounts under Auth and purchases under Orders, then connect the orders table to customers through a foreign key. Preview the effect of dropping the customers table to see which relationships and views need attention. Export PostgreSQL DDL for review and a Mermaid ER diagram for the project documentation.
 
-## 🔐 Environment Variables
+[View the source code](https://github.com/Sandeep-singh-99/ai-agent-builder-platform)
 
-```env
+## Getting started
+
+1. Install Node.js 20.9 or later and use npm with the committed lockfile.
+2. Clone the repository and install dependencies.
+
+   ```bash
+   git clone https://github.com/Sandeep-singh-99/ai-agent-builder-platform.git
+   cd ai-agent-builder-platform
+   npm ci
+   ```
+
+3. Create `.env.local` using the example below and configure a Convex development deployment.
+4. Start Convex with `npx convex dev` and Next.js with `npm run dev` in separate terminals.
+5. Open [localhost:3000](http://localhost:3000).
+
+### Environment variables
+
+```dotenv
 CONVEX_DEPLOYMENT=
 NEXT_PUBLIC_CONVEX_URL=
 NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=
@@ -117,78 +97,30 @@ NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in
 NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up
 NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL=/dashboard
 NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL=/dashboard
+CLERK_JWT_ISSUER_DOMAIN=
+GOOGLE_API_KEY=
 RAZORPAY_KEY_ID=
 NEXT_PUBLIC_RAZORPAY_KEY_ID=
 RAZORPAY_KEY_SECRET=
-GOOGLE_API_KEY=
-ARCJET_KEY=
+RAZORPAY_WEBHOOK_SECRET=
+CONVEX_SERVER_SECRET=
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 ```
 
----
+- **Clerk and Convex.** Configure the Clerk `convex` JWT template with audience `convex` and verified primary-email claims (`email` and `email_verified`). Set `CLERK_JWT_ISSUER_DOMAIN` to the Clerk Frontend API URL in Convex. The checked-in `convex/auth.config.ts` has an empty provider list, so configure the Clerk provider for your deployment and deploy the Convex schema and auth configuration before relying on authenticated canvas saves or Studio Chat. [Convex and Clerk setup](https://docs.convex.dev/auth/clerk)
+- **Gemini.** Set `GOOGLE_API_KEY` on the Next.js server for the AI tools. The key manager also supports a comma-separated `GEMINI_API_KEYS` pool.
+- **Razorpay.** Set the checkout keys and webhook secret on the Next.js server, and configure the same `CONVEX_SERVER_SECRET` in Next.js and Convex. Use the billing dashboard at `/dashboard/pricing` to review plan access and transactions.
 
-Configure the Clerk `convex` JWT template with audience `convex` and verified primary-email claims (`email` and `email_verified`). Set `CLERK_JWT_ISSUER_DOMAIN` to the Clerk Frontend API URL in each Convex deployment. Deploy the Convex schema and auth configuration before releasing the Next.js app. Canvas saves and Studio Chat require this connection. [Convex and Clerk setup](https://docs.convex.dev/auth/clerk)
-
-## 📦 Getting Started
-
-### Prerequisites
-
-- **Node.js**: `>= 18.18.0` (Recommended: Node `v20.x` or `v24.x`)
-- **Package Manager**: `npm` only (maintain `package-lock.json`)
-
-### Installation & Local Setup
-
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/your-username/ai-agent-builder-platform.git
-   cd ai-agent-builder-platform
-   ```
-
-2. **Install dependencies:**
-   ```bash
-   npm install
-   ```
-
-3. **Configure Environment Variables:**
-   Create `.env.local` using the template documented in the [Environment Variables](#-environment-variables) section above.
-
-4. **Start the Development Servers:**
-
-   Open two separate terminal windows:
-
-   **Terminal 1 (Next.js Frontend):**
-   ```bash
-   npm run dev
-   ```
-
-   **Terminal 2 (Convex Backend):**
-   ```bash
-   npx convex dev
-   ```
-
-5. **Open the Studio:**
-   Navigate to [http://localhost:3000](http://localhost:3000) in your browser.
-
----
-
-## 🧪 Verification & Code Quality
-
-Before committing changes or creating pull requests, ensure all checks pass:
+### Verification
 
 ```bash
-# 1. Strict TypeScript compilation check (must exit with 0 errors)
 npx tsc --noEmit
-
-# 2. ESLint code validation
 npm run lint
-
-# 3. Next.js production build check
+npm test
 npm run build
 ```
 
----
-
-## 📂 Project Architecture
+## Project architecture
 
 ```text
 ├── app/
