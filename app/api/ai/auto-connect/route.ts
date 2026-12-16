@@ -1,14 +1,37 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
 import type { Edge, Node } from "@xyflow/react";
+import { ConvexHttpClient } from "convex/browser";
 import { z } from "zod";
+import { api } from "@/convex/_generated/api";
 import { buildSchemaAutoConnectGraph, type ThinkingStep } from "@/lib/ai/schemaGraph";
+import { checkRateLimit } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const AUTO_CONNECT_TOKEN_COST = 100;
+
+const CanvasNodeInputSchema = z.object({
+  id: z.string().min(1),
+  type: z.string().optional(),
+  position: z
+    .object({
+      x: z.number(),
+      y: z.number(),
+    })
+    .optional(),
+  data: z.record(z.string(), z.unknown()).default({}),
+}).passthrough();
+
+const CanvasEdgeInputSchema = z.object({
+  id: z.string().min(1),
+  source: z.string().min(1),
+  target: z.string().min(1),
+}).passthrough();
+
 const RequestSchema = z.object({
-  nodes: z.array(z.record(z.string(), z.unknown())).min(1, "Add at least one table or collection first."),
-  edges: z.array(z.record(z.string(), z.unknown())).default([]),
+  nodes: z.array(CanvasNodeInputSchema).min(1, "Add at least one table or collection first."),
+  edges: z.array(CanvasEdgeInputSchema).default([]),
 });
 
 function formatSse(event: string, data: unknown): Uint8Array {
@@ -27,6 +50,34 @@ export async function POST(req: Request) {
       });
     }
 
+    const rate = checkRateLimit(`ai-auto-connect:${userId}`, 10, 60_000);
+    if (!rate.allowed) {
+      return new Response(
+        JSON.stringify({ error: "Too many AI requests. Please wait before trying again." }),
+        {
+          status: 429,
+          headers: {
+            "Content-Type": "application/json",
+            "Retry-After": String(rate.retryAfterSeconds),
+          },
+        }
+      );
+    }
+
+    const userEmail = user.primaryEmailAddress?.emailAddress;
+    const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
+    const serverSecret =
+      process.env.CONVEX_SERVER_SECRET ||
+      process.env.RAZORPAY_KEY_SECRET ||
+      "";
+
+    if (!userEmail || !convexUrl || !serverSecret) {
+      return new Response(
+        JSON.stringify({ error: "AI billing verification is unavailable on server." }),
+        { status: 503, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
     const rawBody = await req.json();
     const parsed = RequestSchema.safeParse(rawBody);
     if (!parsed.success) {
@@ -34,6 +85,21 @@ export async function POST(req: Request) {
         JSON.stringify({ error: parsed.error.issues[0]?.message || "Invalid request payload." }),
         { status: 400, headers: { "Content-Type": "application/json" } }
       );
+    }
+
+    const convex = new ConvexHttpClient(convexUrl);
+    const quotaResult = await convex.mutation(api.user.ConsumeAiTokens, {
+      email: userEmail,
+      cost: AUTO_CONNECT_TOKEN_COST,
+      serverSecret,
+      requireAiPlan: true,
+    });
+
+    if (!quotaResult.allowed) {
+      return new Response(JSON.stringify({ error: quotaResult.reason }), {
+        status: quotaResult.status,
+        headers: { "Content-Type": "application/json" },
+      });
     }
 
     const inputNodes = parsed.data.nodes as unknown as Node[];

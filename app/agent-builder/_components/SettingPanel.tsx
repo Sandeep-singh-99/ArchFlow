@@ -65,7 +65,8 @@ export default function SettingPanel({
       if (selectedNode.id !== lastSelectedIdRef.current) {
         lastSelectedIdRef.current = selectedNode.id;
         const nodeData = selectedNode.data || {};
-        const normalizedColumns = (nodeData.columns || []).map((col: any, idx: number) => ({
+        const rawColumns = Array.isArray(nodeData.columns) ? nodeData.columns : [];
+        const normalizedColumns = rawColumns.map((col: any, idx: number) => ({
           ...col,
           id: col.id || `col-${idx}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         }));

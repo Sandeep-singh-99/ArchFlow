@@ -30,13 +30,15 @@ export async function POST(req: Request) {
 
     const rawBody = await req.text();
 
-    // Verify HMAC-SHA256 webhook signature
+    // Verify HMAC-SHA256 webhook signature in constant time
     const expectedSignature = crypto
       .createHmac("sha256", webhookSecret)
       .update(rawBody)
       .digest("hex");
 
-    if (expectedSignature !== signature) {
+    const sigBuf = Buffer.from(signature, "utf8");
+    const expectedBuf = Buffer.from(expectedSignature, "utf8");
+    if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
       return NextResponse.json(
         { error: "Invalid webhook signature" },
         { status: 400 }

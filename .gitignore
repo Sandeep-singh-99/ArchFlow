@@ -46,3 +46,4 @@ tests/*
 !tests/autoConnectPreview.test.ts
 
 PORTFOLIO.md
+ARCHITECTURE_IMPROVEMENTS.md

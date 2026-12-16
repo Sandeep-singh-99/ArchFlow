@@ -19,31 +19,25 @@ export const RecordSuccessfulPayment = mutation({
     serverSecret: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    // 1. Require server-side payment verification.
+    // 1. Require server-side payment verification (fail closed if secrets are not configured).
     const validSecrets = [
       process.env.CONVEX_SERVER_SECRET,
       process.env.RAZORPAY_KEY_SECRET,
       process.env.RAZORPAY_WEBHOOK_SECRET,
     ].filter(Boolean) as string[];
 
-    if (validSecrets.length > 0) {
-      const isAuthorizedServer = Boolean(
-        args.serverSecret && validSecrets.includes(args.serverSecret)
+    if (validSecrets.length === 0) {
+      throw new Error(
+        "Server misconfiguration: CONVEX_SERVER_SECRET is not configured in Convex environment."
       );
+    }
 
-      if (!isAuthorizedServer) {
-        throw new Error("Unauthorized: Subscription upgrades require verified server-side authorization.");
-      }
-    } else {
-      // Fallback if secrets are not yet configured in the Convex deployment environment:
-      // Require that the caller supplied a non-empty serverSecret from the server-side API route.
-      if (!args.serverSecret || args.serverSecret.trim().length === 0) {
-        throw new Error("Unauthorized: Subscription upgrades require verified server-side authorization.");
-      }
-      console.warn(
-        "CONVEX_SERVER_SECRET is not configured in Convex deployment environment variables. " +
-        "Run 'npx convex env set CONVEX_SERVER_SECRET <secret>' to enforce strict server authorization."
-      );
+    const isAuthorizedServer = Boolean(
+      args.serverSecret && validSecrets.includes(args.serverSecret)
+    );
+
+    if (!isAuthorizedServer) {
+      throw new Error("Unauthorized: Subscription upgrades require verified server-side authorization.");
     }
 
     // 2. Reject free tier upgrades through payment
@@ -61,11 +55,22 @@ export const RecordSuccessfulPayment = mutation({
       throw new Error(`User with email ${args.userEmail} not found`);
     }
 
-    // 3. Idempotency: Prevent duplicate payment recordings
-    const existingPayment = await ctx.db
+    // 3. Idempotency: Prevent duplicate payment recordings by orderId OR paymentId
+    const existingByOrder = await ctx.db
       .query("PaymentTable")
       .withIndex("by_razorpayOrderId", (q) => q.eq("razorpayOrderId", args.razorpayOrderId))
       .first();
+
+    const existingByPayment = existingByOrder
+      ? null
+      : await ctx.db
+          .query("PaymentTable")
+          .withIndex("by_razorpayPaymentId", (q) =>
+            q.eq("razorpayPaymentId", args.razorpayPaymentId)
+          )
+          .first();
+
+    const existingPayment = existingByOrder ?? existingByPayment;
 
     if (existingPayment && existingPayment.status === "success") {
       return {

@@ -2,6 +2,11 @@ import { v } from "convex/values";
 import { mutation, query, MutationCtx } from "./_generated/server";
 import { Id } from "./_generated/dataModel";
 import { getSchemaType } from "../lib/schemaClassifier";
+import {
+  requireAuthenticatedUser,
+  requireProjectOwner,
+  requireVerifiedIdentity,
+} from "./authGuards";
 
 async function resolveMaxProjectQuota(
   ctx: { db: MutationCtx["db"] },
@@ -63,24 +68,25 @@ export const CreateAgent = mutation({
     edges: v.optional(v.any()),
   },
   handler: async (ctx, args) => {
-    // 1. Enforce Subscription Project Quota
-    const user = await ctx.db.get(args.userId);
-    if (user) {
-      const { maxQuota, planName } = await resolveMaxProjectQuota(ctx, user);
+    // 1. Verify caller identity & ownership
+    const { user } = await requireAuthenticatedUser(ctx, args.userId);
 
-      const existingAgents = await ctx.db
-        .query("AgentTable")
-        .withIndex("by_userId", (q) => q.eq("userId", args.userId))
-        .collect();
+    // 2. Enforce Subscription Project Quota
+    const { maxQuota, planName } = await resolveMaxProjectQuota(ctx, user);
 
-      if (existingAgents.length >= maxQuota) {
-        throw new Error(
-          `Project limit reached (${existingAgents.length}/${maxQuota}) for your ${planName} plan. Please upgrade to unlock more database project slots.`
-        );
-      }
+    const existingAgents = await ctx.db
+      .query("AgentTable")
+      .withIndex("by_userId", (q) => q.eq("userId", args.userId))
+      .collect();
+
+    if (existingAgents.length >= maxQuota) {
+      throw new Error(
+        `Project limit reached (${existingAgents.length}/${maxQuota}) for your ${planName} plan. Please upgrade to unlock more database project slots.`
+      );
     }
 
     const chosenType = args.schemaType ?? "sql";
+    const now = Date.now();
     const results = await ctx.db.insert("AgentTable", {
       name: args.name,
       agentId: args.agentId,
@@ -90,6 +96,8 @@ export const CreateAgent = mutation({
       userId: args.userId,
       nodes: args.nodes ?? [],
       edges: args.edges ?? [],
+      version: 1,
+      updatedAt: now,
     });
     return results;
   },
@@ -100,6 +108,7 @@ export const GetUserAgents = query({
     userId: v.id("UserTable"),
   },
   handler: async (ctx, args) => {
+    await requireAuthenticatedUser(ctx, args.userId);
     const results = await ctx.db
       .query("AgentTable")
       .withIndex("by_userId", (q) => q.eq("userId", args.userId))
@@ -115,6 +124,7 @@ export const GetUserAgentsList = query({
     includeSchemaStats: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
+    await requireAuthenticatedUser(ctx, args.userId);
     const results = await ctx.db
       .query("AgentTable")
       .withIndex("by_userId", (q) => q.eq("userId", args.userId))
@@ -154,10 +164,22 @@ export const GetAgentById = query({
   },
 
   handler: async (ctx, args) => {
-    return await ctx.db
+    const project = await ctx.db
       .query("AgentTable")
       .withIndex("by_agentId", (q) => q.eq("agentId", args.agentId))
       .first();
+
+    if (!project) return null;
+
+    if (!project.published) {
+      const identity = await requireVerifiedIdentity(ctx);
+      const owner = await ctx.db.get(project.userId);
+      if (!owner || owner.email.toLowerCase() !== identity.email.toLowerCase()) {
+        throw new Error("Forbidden: project read access required.");
+      }
+    }
+
+    return project;
   },
 });
 
@@ -166,24 +188,31 @@ export const UpdateAgentDetail = mutation({
     id: v.id("AgentTable"),
     nodes: v.any(),
     edges: v.any(),
+    expectedVersion: v.optional(v.number()),
   },
 
   handler: async (ctx, args) => {
-    const project = await ctx.db.get(args.id);
-    if (!project) {
-      throw new Error("Database schema not found.");
+    const { project } = await requireProjectOwner(ctx, args.id);
+
+    const currentVersion = project.version ?? 1;
+    if (
+      args.expectedVersion !== undefined &&
+      args.expectedVersion !== currentVersion
+    ) {
+      throw new Error(
+        `Version conflict: expected v${args.expectedVersion}, but server is at v${currentVersion}.`
+      );
     }
-    const identity = await ctx.auth.getUserIdentity();
-    if (identity) {
-      const owner = await ctx.db.get(project.userId);
-      if (!owner || owner.email.toLowerCase() !== identity.email?.toLowerCase()) {
-        throw new Error("Forbidden: project write access required.");
-      }
-    }
+
+    const nextVersion = currentVersion + 1;
     await ctx.db.patch(args.id, {
       edges: args.edges,
       nodes: args.nodes,
+      version: nextVersion,
+      updatedAt: Date.now(),
     });
+
+    return { version: nextVersion };
   },
 });
 
@@ -194,8 +223,10 @@ export const UpdateAgentToolConfig = mutation({
   },
 
   handler: async (ctx, args) => {
+    await requireProjectOwner(ctx, args.id);
     await ctx.db.patch(args.id, {
       agentToolConfig: args.agentToolConfig,
+      updatedAt: Date.now(),
     });
   },
 });
@@ -206,8 +237,10 @@ export const PublishAgent = mutation({
     published: v.boolean(),
   },
   handler: async (ctx, args) => {
+    await requireProjectOwner(ctx, args.id);
     await ctx.db.patch(args.id, {
       published: args.published,
+      updatedAt: Date.now(),
     });
   },
 });
@@ -218,12 +251,14 @@ export const RenameAgent = mutation({
     name: v.string(),
   },
   handler: async (ctx, args) => {
+    await requireProjectOwner(ctx, args.agentId);
     const trimmed = args.name.trim();
     if (!trimmed) {
       throw new Error("Project name cannot be empty");
     }
     await ctx.db.patch(args.agentId, {
       name: trimmed,
+      updatedAt: Date.now(),
     });
   },
 });
@@ -234,29 +269,25 @@ export const DuplicateAgent = mutation({
     userId: v.id("UserTable"),
   },
   handler: async (ctx, args) => {
-    const existing = await ctx.db.get(args.agentId);
-    if (!existing) {
-      throw new Error("Database schema not found");
-    }
+    const { project: existing } = await requireProjectOwner(ctx, args.agentId);
+    const { user } = await requireAuthenticatedUser(ctx, args.userId);
 
     // Enforce Subscription Project Quota on duplicate
-    const user = await ctx.db.get(args.userId);
-    if (user) {
-      const { maxQuota, planName } = await resolveMaxProjectQuota(ctx, user);
+    const { maxQuota, planName } = await resolveMaxProjectQuota(ctx, user);
 
-      const existingAgents = await ctx.db
-        .query("AgentTable")
-        .withIndex("by_userId", (q) => q.eq("userId", args.userId))
-        .collect();
+    const existingAgents = await ctx.db
+      .query("AgentTable")
+      .withIndex("by_userId", (q) => q.eq("userId", args.userId))
+      .collect();
 
-      if (existingAgents.length >= maxQuota) {
-        throw new Error(
-          `Project limit reached (${existingAgents.length}/${maxQuota}) for your ${planName} plan. Please upgrade to unlock more database project slots.`
-        );
-      }
+    if (existingAgents.length >= maxQuota) {
+      throw new Error(
+        `Project limit reached (${existingAgents.length}/${maxQuota}) for your ${planName} plan. Please upgrade to unlock more database project slots.`
+      );
     }
 
     const newAgentId = crypto.randomUUID();
+    const now = Date.now();
     return await ctx.db.insert("AgentTable", {
       name: `${existing.name} (Copy)`,
       agentId: newAgentId,
@@ -267,6 +298,8 @@ export const DuplicateAgent = mutation({
       nodes: existing.nodes ?? [],
       edges: existing.edges ?? [],
       agentToolConfig: existing.agentToolConfig,
+      version: 1,
+      updatedAt: now,
     });
   },
 });
@@ -277,6 +310,8 @@ export const DeleteAgent = mutation({
   },
 
   handler: async (ctx, args) => {
+    await requireProjectOwner(ctx, args.agentId);
+
     // Delete all associated chat records for this agent to prevent orphaned rows
     const chatMessages = await ctx.db
       .query("ChatTable")
@@ -285,6 +320,16 @@ export const DeleteAgent = mutation({
 
     for (const msg of chatMessages) {
       await ctx.db.delete(msg._id);
+    }
+
+    // Delete associated schema snapshots
+    const snapshots = await ctx.db
+      .query("SchemaSnapshots")
+      .withIndex("by_agentId", (q) => q.eq("agentId", args.agentId))
+      .collect();
+
+    for (const snap of snapshots) {
+      await ctx.db.delete(snap._id);
     }
 
     await ctx.db.delete(args.agentId);

@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { verifyAdmin } from "./adminAuth";
+import { getActiveSubscription } from "../lib/subscription";
 
 export const CreateNewUser = mutation({
   args: {
@@ -106,5 +107,62 @@ export const UpdateUserSubscription = mutation({
       return { success: true };
     }
     return { success: false };
+  },
+});
+
+export const ConsumeAiTokens = mutation({
+  args: {
+    email: v.string(),
+    cost: v.number(),
+    serverSecret: v.string(),
+    requireAiPlan: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const validSecrets = [
+      process.env.CONVEX_SERVER_SECRET,
+      process.env.RAZORPAY_KEY_SECRET,
+      process.env.RAZORPAY_WEBHOOK_SECRET,
+    ].filter(Boolean) as string[];
+
+    if (validSecrets.length === 0 || !validSecrets.includes(args.serverSecret)) {
+      throw new Error("Unauthorized: Server authorization required for AI token deduction.");
+    }
+
+    const user = await ctx.db
+      .query("UserTable")
+      .withIndex("by_email", (q) => q.eq("email", args.email))
+      .first();
+
+    if (!user) {
+      return { allowed: false as const, status: 404, reason: "User account not found." };
+    }
+
+    const activePlan = getActiveSubscription(user);
+    if (args.requireAiPlan !== false && activePlan !== "ai") {
+      return {
+        allowed: false as const,
+        status: 403,
+        reason: "AI Copilot requires an active AI Architect Pro plan.",
+      };
+    }
+
+    const cost = Math.max(0, Math.floor(args.cost));
+    if (user.token < cost) {
+      return {
+        allowed: false as const,
+        status: 402,
+        reason: `Insufficient AI tokens (${user.token} remaining, ${cost} required).`,
+      };
+    }
+
+    const remainingTokens = user.token - cost;
+    await ctx.db.patch(user._id, { token: remainingTokens });
+
+    return {
+      allowed: true as const,
+      status: 200,
+      remainingTokens,
+      plan: activePlan,
+    };
   },
 });

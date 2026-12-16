@@ -199,8 +199,8 @@ ${analysis.dependentViews.map((v) => `-- • ${getSafeNodeName(v)}`).join("\n")}
 
       // Update node styles temporarily to highlight
       if (typeof setAddedNodes === "function") {
-        setAddedNodes((prev: SchemaNode[]) =>
-          (prev || []).map((node: SchemaNode) => {
+        setAddedNodes((prev) =>
+          (prev || []).map((node) => {
             if (!node || !node.id) return node;
             if (node.id === analysis.targetNode.id) {
               return {
@@ -233,7 +233,7 @@ ${analysis.dependentViews.map((v) => `-- • ${getSafeNodeName(v)}`).join("\n")}
       }
 
       if (typeof setSelectedNode === "function") {
-        setSelectedNode(analysis.targetNode);
+        setSelectedNode(analysis.targetNode as unknown as Parameters<typeof setSelectedNode>[0]);
       }
       setOpen(false);
       toast.success(

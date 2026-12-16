@@ -27,9 +27,23 @@ export default defineSchema({
         edges: v.optional(v.any()),
         agentToolConfig: v.optional(v.any()),
         userId: v.id("UserTable"),
+        version: v.optional(v.number()),
+        updatedAt: v.optional(v.number()),
     })
         .index("by_userId", ["userId"])
         .index("by_agentId", ["agentId"]),
+
+    SchemaSnapshots: defineTable({
+        agentId: v.id("AgentTable"),
+        version: v.number(),
+        nodes: v.any(),
+        edges: v.any(),
+        label: v.optional(v.string()),
+        createdBy: v.id("UserTable"),
+        createdAt: v.number(),
+    })
+        .index("by_agentId", ["agentId"])
+        .index("by_agentId_version", ["agentId", "version"]),
 
     ChatTable: defineTable({
         agentId: v.id("AgentTable"),
@@ -102,6 +116,7 @@ export default defineSchema({
         .index("by_userId", ["userId"])
         .index("by_userEmail", ["userEmail"])
         .index("by_razorpayOrderId", ["razorpayOrderId"])
+        .index("by_razorpayPaymentId", ["razorpayPaymentId"])
         .index("by_status", ["status"])
         .index("by_createdAt", ["createdAt"]),
 

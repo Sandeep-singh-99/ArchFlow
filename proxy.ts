@@ -8,6 +8,7 @@ const isPublicRoute = createRouteMatcher([
   '/opengraph-image(.*)',
   '/twitter-image(.*)',
   '/sitemap.xml',
+  '/api/razorpay/webhook',
 ])
 
 const SOCIAL_CRAWLER_UA =
