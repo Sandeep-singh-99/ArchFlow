@@ -5,10 +5,12 @@ import type { ReactNode } from "react";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
+import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import {
   Activity, ArrowUpRight, BarChart3, CalendarDays, Check, Clock, Copy,
-  Eye, Globe, Laptop, Layers, Link2, Smartphone, Tablet, Users,
+  Eye, Globe, Laptop, Layers, Link2, Monitor, Repeat2, Smartphone, Tablet, UserRound, Users,
+  AppWindow, Chrome, Compass, ChevronDown,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -16,6 +18,7 @@ import {
   Pagination, PaginationButton, PaginationContent, PaginationItem, PaginationNext, PaginationPrevious,
 } from "@/components/ui/pagination";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UserDetailContext } from "@/context/UserDetailContext";
 import { api } from "@/convex/_generated/api";
@@ -202,50 +205,126 @@ function DailyTraffic({ days }: { days: Analytics["dailyTrends"] }) {
   );
 }
 
+const ranges = [
+  ["all", "All time"], ["today", "Today"], ["week", "Last 7 days"], ["month", "Last 30 days"],
+] as const;
+const categories = [
+  ["devices", "Devices", "bg-violet-300"],
+  ["browsers", "Browsers", "bg-sky-300"],
+  ["os", "OS", "bg-[#ffe47a]"],
+  ["sources", "Sources", "bg-emerald-300"],
+  ["visitors", "Visitors", "bg-violet-300"],
+] as const;
+type Category = typeof categories[number][0];
+type Metric = "views" | "uniqueVisitors";
+
+function audienceIcon(category: Category, label: string) {
+  switch (category) {
+    case "devices": return getDeviceIcon(label);
+    case "browsers": return label === "Chrome" ? Chrome : label === "Safari" ? Compass : AppWindow;
+    case "os": return /Android|iOS/.test(label) ? Smartphone : Monitor;
+    case "sources": return label === "Direct" ? Link2 : Globe;
+    case "visitors": return label === "Single visit" ? UserRound : Repeat2;
+  }
+}
+
 function AudienceBreakdown({ data }: { data: Analytics }) {
-  const devices = [...data.byDevice].sort((a, b) => b.count - a.count);
-  const groups = [
-    { title: "Devices", icon: Laptop, color: "bg-violet-300", rows: devices.map((item) => ({ ...item, label: item.device, icon: getDeviceIcon(item.device) })) },
-    { title: "Traffic sources", icon: Globe, color: "bg-emerald-300", rows: data.byReferrer.map((item) => ({ ...item, label: item.referrer, icon: Globe })) },
-  ];
+  const [range, setRange] = useState<keyof Analytics["audience"]>("all");
+  const [metric, setMetric] = useState<Metric>("views");
+  const [expanded, setExpanded] = useState(false);
+  const audience = data.audience[range];
+  const total = audience[metric];
 
   return (
-    <section aria-labelledby="audience-breakdown" className={cn(panel, "flex flex-col")}>
-      <div className="px-4 pt-5 sm:px-6 sm:pt-6">
+    <section aria-labelledby="audience-breakdown" className={cn(panel, "@container flex flex-col self-stretch")}>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-5 @sm:px-6 @sm:pt-6">
         <h2 id="audience-breakdown" className={sectionTitle}>Audience breakdown</h2>
-        <p className="mt-1 text-sm text-muted-foreground">How visitors reach your previews</p>
+        <Select value={range} onValueChange={value => {
+          setRange(value as keyof Analytics["audience"]);
+          setExpanded(false);
+        }}>
+          <SelectTrigger size="sm" aria-label="Audience date range" className="cursor-pointer gap-1.5 bg-muted/50 px-2 text-xs">
+            <CalendarDays aria-hidden className="size-3.5" />
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {ranges.map(([key, label]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}
+          </SelectContent>
+        </Select>
       </div>
-      <div className="grid flex-1 divide-y divide-border md:max-xl:grid-cols-2 md:max-xl:divide-x md:max-xl:divide-y-0">
-        {groups.map(({ title, icon: Icon, color, rows }) => (
-          <div key={title} className="min-w-0 px-4 py-4 sm:px-6">
-            <h3 className="flex items-center gap-2 text-sm font-semibold">
-              <Icon aria-hidden className="size-4 text-muted-foreground" />
-              {title}
-            </h3>
-            {rows.length ? (
-              <ul className="mt-3 space-y-3">
-                {rows.map(({ label, icon: RowIcon, count, percentage }) => (
-                  <li key={label}>
-                    <div className="flex items-center gap-2 text-xs">
-                      <RowIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-                      <span title={label} className="min-w-0 flex-1 truncate font-medium">{label}</span>
-                      <span className="tabular-nums text-muted-foreground">{number.format(count)} <span className="sr-only">views</span></span>
-                      <span className="w-9 text-right font-medium tabular-nums">{percentage}%</span>
-                    </div>
-                    <div aria-hidden className="mt-1.5 h-1 overflow-hidden rounded-full bg-muted">
-                      <div className={cn("h-full rounded-full", color)} style={{ width: `${(count / data.totalViews) * 100}%` }} />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-3 rounded-lg border border-dashed border-border bg-muted/25 px-3 py-3 text-xs text-muted-foreground">
-                {title === "Devices" ? "No device data yet." : "No traffic sources yet."}
-              </p>
-            )}
-          </div>
+
+      <div role="group" aria-label="Audience metric" className="mx-4 mt-4 flex rounded-lg border border-border bg-muted/40 p-1 @sm:mx-6">
+        {(["views", "uniqueVisitors"] as const).map(key => (
+          <button key={key} type="button" aria-pressed={metric === key}
+            onClick={() => { setMetric(key); setExpanded(false); }}
+            className="flex flex-auto cursor-pointer flex-wrap items-center justify-center gap-x-1.5 rounded-md px-1.5 py-1.5 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-[#ffe47a] aria-pressed:bg-[#ffe47a]/10 aria-pressed:text-[#ffe47a]">
+            {key === "views" ? "Views" : "Unique visitors"}
+            <span className="font-semibold tabular-nums">{number.format(audience[key])}</span>
+          </button>
         ))}
       </div>
+
+      <Tabs defaultValue="devices" onValueChange={() => setExpanded(false)} className="mt-3 flex-1 gap-0">
+        <TabsList aria-label="Audience breakdown" className="h-auto w-full justify-between gap-1 overflow-x-auto rounded-none border-b border-border bg-transparent px-3 py-0 @sm:px-5">
+          {categories.map(([key, label]) => (
+            <TabsTrigger key={key} value={key}
+              className="h-9 flex-none cursor-pointer rounded-none border-x-0 border-t-0 px-1 text-[11px] text-muted-foreground hover:text-foreground focus-visible:ring-inset data-[state=active]:border-[#ffe47a] data-[state=active]:bg-transparent data-[state=active]:text-[#ffe47a] data-[state=active]:shadow-none @sm:text-xs dark:data-[state=active]:border-[#ffe47a] dark:data-[state=active]:bg-transparent dark:data-[state=active]:text-[#ffe47a]">
+              {label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {categories.map(([key, label, color]) => {
+          const rows = audience[key].filter(row => row[metric] > 0)
+            .sort((a, b) => b[metric] - a[metric] || a.label.localeCompare(b.label));
+          return (
+            <TabsContent key={key} value={key} className="flex flex-col px-4 py-4 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#ffe47a] @sm:px-6">
+              {!total ? (
+                <EmptyState icon={CalendarDays} title="No views in this period">
+                  <p className="text-xs text-muted-foreground">Try another date range or share your preview.</p>
+                </EmptyState>
+              ) : (
+                <>
+                  <ul aria-label={label} className="space-y-3.5">
+                    {(expanded ? rows : rows.slice(0, 5)).map(row => {
+                      const Icon = audienceIcon(key, row.label);
+                      const percent = row[metric] / total * 100;
+                      return (
+                        <li key={row.label} title={row.label}>
+                          <div className="flex items-center gap-2 text-xs">
+                            <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                            <span className="min-w-0 flex-1 truncate font-medium">{row.label}</span>
+                            <span className="tabular-nums text-muted-foreground">{number.format(row[metric])}</span>
+                            <span className="w-10 text-right font-medium tabular-nums">{percent < 1 ? "<1" : Math.round(percent)}%</span>
+                          </div>
+                          <div aria-hidden className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
+                            <div key={range + metric} className={cn("h-full min-w-px origin-left rounded-full motion-safe:animate-[audienceBar_400ms_ease-out] motion-safe:transition-[width]", color)}
+                              style={{ width: percent + "%" }} />
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {rows.length > 5 && (
+                    <Button variant="ghost" size="sm" aria-expanded={expanded} className="mt-2 self-start text-xs" onClick={() => setExpanded(!expanded)}>
+                      {expanded ? "Show less" : "Show all (" + rows.length + ")"}
+                      <ChevronDown aria-hidden className={cn("size-3.5", expanded && "rotate-180")} />
+                    </Button>
+                  )}
+                  <div className="mt-auto pt-4">
+                    <p aria-live="polite" className="border-t border-border pt-3 text-xs leading-5 text-muted-foreground">
+                      {key === "visitors"
+                        ? "Repeat visitors opened a preview at least twice in this period, including refreshes."
+                        : metric === "uniqueVisitors"
+                          ? "Each browser counts once, based on its first view in this period."
+                          : "Every preview open counts, including refreshes."}
+                    </p>
+                  </div>
+                </>
+              )}
+            </TabsContent>
+          );
+        })}
+      </Tabs>
     </section>
   );
 }
@@ -327,6 +406,22 @@ function ArchitecturePerformance({ architectures, copiedId, onCopy }: {
   );
 }
 
+type RecentVisit = Analytics["recentVisits"][number];
+
+function VisitorAvatar({ visitor }: { visitor: NonNullable<RecentVisit["visitor"]> }) {
+  const [failedUrl, setFailedUrl] = useState<string>();
+  const { name, email, imageUrl } = visitor;
+  const initials = (name.trim() || email).split(/\s+/).slice(0, 2).map(word => word[0]).join("").toUpperCase();
+  return (
+    <span className="grid size-9 place-items-center overflow-hidden rounded-full border border-border bg-violet-300/10 text-xs font-semibold text-violet-300">
+      {imageUrl && imageUrl !== failedUrl && /^https:\/\/(img\.clerk\.com|images\.clerk\.dev)\//i.test(imageUrl) ? (
+        <Image src={imageUrl} alt="" width={36} height={36} unoptimized referrerPolicy="no-referrer"
+          className="size-full object-cover" onError={() => setFailedUrl(imageUrl)} />
+      ) : <span aria-hidden>{initials}</span>}
+    </span>
+  );
+}
+
 function RecentActivity({ visits }: { visits: Analytics["recentVisits"] }) {
   const [requestedPage, setPage] = useState(1);
   const pageCount = Math.ceil(visits.length / visitsPerPage);
@@ -343,17 +438,28 @@ function RecentActivity({ visits }: { visits: Analytics["recentVisits"] }) {
       {visits.length ? (
         <ol id="recent-activity-visits" start={start + 1} className="divide-y divide-border border-t border-border">
           {visits.slice(start, end).map((visit) => {
+            const visitor = visit.visitor;
             const DeviceIcon = getDeviceIcon(visit.device);
             const time = new Date(visit.timestamp);
 
             return (
               <li key={visit.id} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:px-6">
-                <span className="grid size-9 place-items-center rounded-lg border border-border bg-muted/60 text-sky-300">
-                  <DeviceIcon aria-hidden className="size-4" />
-                </span>
+                {visitor ? <VisitorAvatar visitor={visitor} /> : (
+                  <span className="grid size-9 place-items-center rounded-lg border border-border bg-muted/60 text-sky-300">
+                    <DeviceIcon aria-hidden className="size-4" />
+                  </span>
+                )}
                 <div className="min-w-0">
-                  <p className="wrap-anywhere text-sm font-medium">{visit.architectureName || "Untitled Architecture"}</p>
-                  <p className="mt-0.5 wrap-anywhere text-xs text-muted-foreground">{visit.browser} on {visit.os} · {visit.referrer}</p>
+                  <div className="flex flex-wrap items-baseline gap-x-2">
+                    <span className="wrap-anywhere text-sm font-semibold">
+                      {visitor ? visitor.name.trim() || "Signed-in visitor" : "Anonymous visitor"}
+                    </span>
+                    {visitor && <span className="wrap-anywhere text-xs text-muted-foreground">{visitor.email}</span>}
+                  </div>
+                  <p className="mt-0.5 wrap-anywhere text-xs text-muted-foreground">
+                    <span className="font-medium text-foreground">{visit.architectureName || "Untitled Architecture"}</span>
+                    {" · "}{visit.device} · {visit.browser} on {visit.os} · {visit.referrer}
+                  </p>
                 </div>
                 <div className="col-start-2 flex flex-wrap items-center gap-3 text-xs tabular-nums sm:col-start-3 sm:gap-4">
                   <span className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2 py-1 text-muted-foreground">
@@ -410,7 +516,7 @@ function AnalyticsLoading() {
       <span className="sr-only">Loading analytics</span>
       <div aria-hidden className="space-y-5">
         <Skeleton className="h-56 rounded-2xl md:h-32 motion-reduce:animate-none" />
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(355px,1fr)]">
           <Skeleton className="h-80 rounded-2xl motion-reduce:animate-none" />
           <Skeleton className="h-48 rounded-2xl xl:h-full motion-reduce:animate-none" />
         </div>
@@ -420,7 +526,21 @@ function AnalyticsLoading() {
   );
 }
 
+function localAudienceStarts() {
+  const now = new Date();
+  const start = (daysAgo: number) =>
+    new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo).getTime();
+  return { today: start(0), week: start(6), month: start(29) };
+}
+
 function AnalyticsDashboardContent() {
+  const [audienceStarts, setAudienceStarts] = useState(localAudienceStarts);
+  useEffect(() => {
+    const tomorrow = new Date(audienceStarts.today);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const timer = setTimeout(() => setAudienceStarts(localAudienceStarts()), tomorrow.getTime() - Date.now());
+    return () => clearTimeout(timer);
+  }, [audienceStarts]);
   const { userDetails } = useContext(UserDetailContext);
   const searchParams = useSearchParams();
   const requestedAgentId = searchParams.get("agentId") || "all";
@@ -438,7 +558,7 @@ function AnalyticsDashboardContent() {
   // 2. Fetch aggregated analytics
   const analyticsData = useQuery(
     api.analytics.GetUserAnalytics,
-    userDetails?._id ? { userId: userDetails._id, agentId: selectedAgentId } : "skip"
+    userDetails?._id ? { userId: userDetails._id, agentId: selectedAgentId, audienceStarts } : "skip"
   );
   const cleanDuplicates = useMutation(api.analytics.CleanDuplicateVisits);
 
@@ -501,7 +621,7 @@ function AnalyticsDashboardContent() {
         <>
           {/* KPI Cards Grid: Total Views, Unique Visitors, Total Time Spent, Avg Duration */}
           <AnalyticsSummary data={analyticsData} />
-          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
+          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(355px,1fr)]">
             {/* Daily Views & Engagement Trend Chart */}
             <DailyTraffic key={selectedAgentId} days={analyticsData.dailyTrends} />
             {/* Two Column Section: Devices & Referrers */}

@@ -128,6 +128,7 @@ export default defineSchema({
         ownerUserId: v.id("UserTable"),
         architectureName: v.string(),
         visitorSessionId: v.string(),
+        visitorUserId: v.optional(v.id("UserTable")),
         referrer: v.optional(v.string()),
         device: v.optional(v.string()), // "Desktop" | "Mobile" | "Tablet"
         browser: v.optional(v.string()),

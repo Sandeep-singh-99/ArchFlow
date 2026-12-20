@@ -413,3 +413,7 @@ html {
     stroke-dashoffset: 0;
   }
 }
+@keyframes audienceBar {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}

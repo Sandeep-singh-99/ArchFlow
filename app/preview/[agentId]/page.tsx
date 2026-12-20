@@ -2,7 +2,9 @@
 
 import React, { useEffect, useState, useMemo, useRef } from "react";
 import { useParams } from "next/navigation";
-import { useQuery, useMutation } from "convex/react";
+import { useConvexAuth, useQuery, useMutation } from "convex/react";
+import { useUser } from "@clerk/nextjs";
+import { UserDetailContext } from "@/context/UserDetailContext";
 import { newPreviewSession } from "@/lib/previewSession";
 import { api } from "@/convex/_generated/api";
 import {
@@ -29,6 +31,8 @@ import {
   Boxes,
   Eye,
   ShieldAlert,
+  ChevronDown,
+  UserRound,
   Copy,
   Check,
   ZoomIn,
@@ -72,16 +76,16 @@ function parseClientEnvironment() {
   // Browser detection
   let browser = "Other";
   if (/Edg/i.test(ua)) browser = "Edge";
-  else if (/Chrome/i.test(ua)) browser = "Chrome";
-  else if (/Safari/i.test(ua) && !/Chrome/i.test(ua)) browser = "Safari";
-  else if (/Firefox/i.test(ua)) browser = "Firefox";
   else if (/Opera|OPR/i.test(ua)) browser = "Opera";
+  else if (/Firefox|FxiOS/i.test(ua)) browser = "Firefox";
+  else if (/Chrome|CriOS/i.test(ua)) browser = "Chrome";
+  else if (/Safari/i.test(ua)) browser = "Safari";
 
   // OS detection
   let os = "Other";
   if (/Windows/i.test(ua)) os = "Windows";
-  else if (/Macintosh|Mac OS/i.test(ua)) os = "macOS";
   else if (/iPhone|iPad|iPod/i.test(ua)) os = "iOS";
+  else if (/Macintosh|Mac OS/i.test(ua)) os = "macOS";
   else if (/Android/i.test(ua)) os = "Android";
   else if (/Linux/i.test(ua)) os = "Linux";
 
@@ -104,6 +108,33 @@ function parseClientEnvironment() {
   return { device, browser, os, referrer };
 }
 
+function ProfileVisibilityNotice() {
+  const [expanded, setExpanded] = useState(true);
+
+  return (
+    <button
+      type="button"
+      aria-expanded={expanded}
+      aria-controls="preview-profile-details"
+      onClick={() => setExpanded(open => !open)}
+      className="group flex max-w-[min(21rem,calc(100vw-2rem))] cursor-pointer items-start gap-2.5 rounded-xl border border-border/80 bg-card/95 p-2.5 text-left shadow-lg backdrop-blur-md transition-colors hover:border-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffe47a] aria-[expanded=false]:items-center aria-[expanded=false]:rounded-full aria-[expanded=false]:px-3 aria-[expanded=false]:py-2"
+    >
+      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[#ffe47a]/10 text-[#ffe47a] group-aria-[expanded=false]:size-4 group-aria-[expanded=false]:bg-transparent">
+        <UserRound aria-hidden className="size-3.5" />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-xs font-medium leading-4 text-foreground">
+          Profile visible to project owner
+        </span>
+        <span id="preview-profile-details" hidden={!expanded} className="mt-1 block text-xs leading-4 text-muted-foreground">
+          Your name, email and profile photo appear in their preview analytics.
+        </span>
+      </span>
+      <ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground motion-safe:transition-transform group-aria-[expanded=false]:rotate-180" />
+    </button>
+  );
+}
+
 function PreviewPageContent() {
   const { agentId } = useParams();
   const rawAgentId = typeof agentId === "string" ? agentId : Array.isArray(agentId) ? agentId[0] : "";
@@ -113,6 +144,12 @@ function PreviewPageContent() {
     rawAgentId ? { agentId: rawAgentId } : "skip"
   );
 
+  const { isLoading, isAuthenticated } = useConvexAuth();
+  const { user } = useUser();
+  const { userDetails } = React.useContext(UserDetailContext);
+  const signedIn = isAuthenticated && user?.primaryEmailAddress?.verification.status === "verified";
+  // On a first visit the provider may still be creating the account in Convex.
+  const waitingForAccount = isLoading || (signedIn && !userDetails?._id);
   const recordVisit = useMutation(api.analytics.RecordLinkVisit);
   const heartbeatDuration = useMutation(api.analytics.HeartbeatVisitDuration);
 
@@ -149,6 +186,8 @@ function PreviewPageContent() {
       activeView.current = null;
       return;
     }
+
+    if (waitingForAccount) return;
 
     function startView(id: string) {
       let sessionId: string;
@@ -196,7 +235,7 @@ function PreviewPageContent() {
       window.removeEventListener("pageshow", handlePageShow);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [projectId, recordVisit, heartbeatDuration]);
+  }, [projectId, waitingForAccount, recordVisit, heartbeatDuration]);
 
   // Schema metrics
   const isNoSql = agent?.schemaType === "nosql";
@@ -513,13 +552,15 @@ function PreviewPageContent() {
           </Panel>
 
           {/* Subtle View-Only Watermark Pill */}
-          <Panel position="bottom-left" className="mb-4 ml-4">
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-zinc-900/90 border border-border/60 backdrop-blur-sm text-[11px] text-muted-foreground shadow-lg">
-              <span className="size-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>Interactive View Mode</span>
-              <span className="text-zinc-600">|</span>
-              <span className="text-zinc-400">Locked diagram view</span>
-            </div>
+          <Panel position="bottom-left" className={signedIn ? "max-sm:top-0! max-sm:bottom-auto!" : "mb-4 ml-4"}>
+            {signedIn ? <ProfileVisibilityNotice /> : (
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-zinc-900/90 border border-border/60 backdrop-blur-sm text-[11px] text-muted-foreground shadow-lg">
+                <span className="size-2 rounded-full bg-emerald-400 animate-pulse" />
+                <span>Interactive View Mode</span>
+                <span className="text-zinc-600">|</span>
+                <span className="text-zinc-400">Locked diagram view</span>
+              </div>
+            )}
           </Panel>
         </ReactFlow>
       </div>

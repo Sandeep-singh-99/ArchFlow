@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { requireAuthenticatedUser } from "./authGuards";
 import { Id } from "./_generated/dataModel";
 
 interface VisitRecord {
@@ -59,7 +60,7 @@ export const RecordLinkVisit = mutation({
       .withIndex("by_agentId", (q) => q.eq("agentId", args.agentId))
       .first();
 
-    if (!agent) {
+    if (!agent?.published) {
       return null;
     }
 
@@ -81,6 +82,14 @@ export const RecordLinkVisit = mutation({
       return existingBySession[0]._id;
     }
 
+    // Use only the authenticated account for this open, never a browser ID
+    // or a client-supplied profile. Guests still get a normal visit record.
+    const identity = await ctx.auth.getUserIdentity();
+    const email = identity?.emailVerified === true ? identity.email : undefined;
+    const visitor = email
+      ? await ctx.db.query("UserTable").withIndex("by_email", q => q.eq("email", email)).first()
+      : null;
+
     const cleanReferrer = (args.referrer && args.referrer.trim()) || "Direct";
     const cleanDevice = args.device || "Desktop";
     const cleanBrowser = args.browser || "Unknown";
@@ -89,6 +98,7 @@ export const RecordLinkVisit = mutation({
     return await ctx.db.insert("LinkAnalyticsTable", {
       agentId: args.agentId,
       ownerUserId: agent.userId,
+      ...(visitor && { visitorUserId: visitor._id }),
       architectureName: agent.name,
       visitorSessionId: args.visitorSessionId,
       referrer: cleanReferrer,
@@ -208,12 +218,55 @@ export const GetAgentAnalytics = query({
   },
 });
 
+// Visits are already deduplicated and sorted oldest first. Attribute each
+// browser to its first visit in the period so the unique counts add up.
+function audienceBreakdown(visits: VisitRecord[], since: number) {
+  type Row = { label: string; views: number; uniqueVisitors: number };
+  const devices = new Map<string, Row>();
+  const browsers = new Map<string, Row>();
+  const os = new Map<string, Row>();
+  const sources = new Map<string, Row>();
+  const visitors = new Map<string, Row>();
+  const frequency = new Map<string, number>();
+  let views = 0;
+
+  function add(group: Map<string, Row>, label: string, first: boolean, count = 1) {
+    const row = group.get(label) ?? { label, views: 0, uniqueVisitors: 0 };
+    row.views += count;
+    if (first) row.uniqueVisitors++;
+    group.set(label, row);
+  }
+
+  for (const visit of visits) {
+    if (visit.timestamp < since) continue;
+    const key = visitorKey(visit);
+    const previous = frequency.get(key) ?? 0;
+    frequency.set(key, previous + 1);
+    views++;
+    add(devices, visit.device || "Unknown", !previous);
+    add(browsers, visit.browser || "Unknown", !previous);
+    add(os, visit.os || "Unknown", !previous);
+    add(sources, visit.referrer || "Direct", !previous);
+  }
+  for (const count of frequency.values()) {
+    add(visitors, count === 1 ? "Single visit" : "Repeat visits", true, count);
+  }
+
+  return {
+    views, uniqueVisitors: frequency.size,
+    devices: [...devices.values()], browsers: [...browsers.values()],
+    os: [...os.values()], sources: [...sources.values()], visitors: [...visitors.values()],
+  };
+}
+
 export const GetUserAnalytics = query({
   args: {
     userId: v.id("UserTable"),
     agentId: v.optional(v.string()),
+    audienceStarts: v.optional(v.object({ today: v.number(), week: v.number(), month: v.number() })),
   },
   handler: async (ctx, args) => {
+    await requireAuthenticatedUser(ctx, args.userId);
     let rawVisits = await ctx.db
       .query("LinkAnalyticsTable")
       .withIndex("by_ownerUserId", (q) => q.eq("ownerUserId", args.userId))
@@ -276,33 +329,16 @@ export const GetUserAnalytics = query({
       }))
       .sort((a, b) => b.views - a.views);
 
-    // 2. Group by Device
-    const deviceCounts: Record<string, number> = {};
-    visits.forEach((v) => {
-      const dev = v.device || "Desktop";
-      deviceCounts[dev] = (deviceCounts[dev] || 0) + 1;
-    });
-
-    const byDevice = Object.entries(deviceCounts).map(([device, count]) => ({
-      device,
-      count,
-      percentage: totalViews > 0 ? Math.round((count / totalViews) * 100) : 0,
-    }));
-
-    // 3. Group by Referrer
-    const referrerCounts: Record<string, number> = {};
-    visits.forEach((v) => {
-      const ref = v.referrer || "Direct";
-      referrerCounts[ref] = (referrerCounts[ref] || 0) + 1;
-    });
-
-    const byReferrer = Object.entries(referrerCounts)
-      .map(([referrer, count]) => ({
-        referrer,
-        count,
-        percentage: totalViews > 0 ? Math.round((count / totalViews) * 100) : 0,
-      }))
-      .sort((a, b) => b.count - a.count);
+    // 2. Group by Device, Browser and OS
+    // 3. Group by Referrer and visit frequency
+    const midnight = new Date().setUTCHours(0, 0, 0, 0);
+    const starts = args.audienceStarts ?? { today: midnight, week: midnight - 6 * 86400000, month: midnight - 29 * 86400000 };
+    const audience = {
+      all: audienceBreakdown(visits, 0),
+      today: audienceBreakdown(visits, starts.today),
+      week: audienceBreakdown(visits, starts.week),
+      month: audienceBreakdown(visits, starts.month),
+    };
 
     // 4. Daily Trends (last 14 days)
     const now = new Date();
@@ -328,20 +364,25 @@ export const GetUserAnalytics = query({
     const dailyTrends = Array.from(dayMap.values());
 
     // 5. Recent Visits (latest 20)
-    const recentVisits = [...visits]
-      .sort((a, b) => b.timestamp - a.timestamp)
-      .slice(0, 20)
-      .map((v) => ({
-        id: v._id || v.visitorSessionId,
-        agentId: v.agentId,
-        architectureName: v.architectureName,
-        timestamp: v.timestamp,
-        device: v.device || "Desktop",
-        browser: v.browser || "Unknown",
-        os: v.os || "Unknown",
-        referrer: v.referrer || "Direct",
-        durationSeconds: v.durationSeconds || 0,
-      }));
+    const latest = visits.slice(-20).reverse();
+    const ids = new Set(latest.flatMap(visit => visit.visitorUserId ? [visit.visitorUserId] : []));
+    const profiles = new Map(await Promise.all([...ids].map(async id => {
+      const user = await ctx.db.get(id);
+      const profile = user ? { name: user.name, email: user.email, imageUrl: user.imageUrl } : null;
+      return [id, profile] as const;
+    })));
+    const recentVisits = latest.map((v) => ({
+      visitor: v.visitorUserId ? profiles.get(v.visitorUserId) ?? null : null,
+      id: v._id || v.visitorSessionId,
+      agentId: v.agentId,
+      architectureName: v.architectureName,
+      timestamp: v.timestamp,
+      device: v.device || "Desktop",
+      browser: v.browser || "Unknown",
+      os: v.os || "Unknown",
+      referrer: v.referrer || "Direct",
+      durationSeconds: v.durationSeconds || 0,
+    }));
 
     return {
       totalViews,
@@ -349,8 +390,14 @@ export const GetUserAnalytics = query({
       totalDurationSeconds,
       avgDurationSeconds,
       byArchitecture,
-      byDevice,
-      byReferrer,
+      audience,
+      // Keep previously loaded dashboards compatible during deployment.
+      byDevice: audience.all.devices.map(({ label: device, views: count }) => ({
+        device, count, percentage: Math.round(count / totalViews * 100),
+      })),
+      byReferrer: audience.all.sources.map(({ label: referrer, views: count }) => ({
+        referrer, count, percentage: Math.round(count / totalViews * 100),
+      })).sort((a, b) => b.count - a.count),
       dailyTrends,
       recentVisits,
     };
