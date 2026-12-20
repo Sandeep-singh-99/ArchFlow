@@ -21,11 +21,19 @@ A static ER diagram can show that two tables are related, but it often leaves de
 
 ## Sharing diagrams with NoteVault Desktop
 
-Use **Export → Export .archflow** to save the current canvas, including its viewport and unsaved edits. A snapshot works without publishing. It can include diagram notes, example data, and SQL, so review those before sharing the file.
+Share a read-only diagram in the browser or open it in NoteVault Desktop. Editing stays in ArchFlow Studio.
 
-For a live view, choose **Share → Enable sharing → Copy NoteVault Share URL**. Anyone with the link can read the latest saved diagram. **Disable sharing** stops future requests. Downloaded copies remain available.
+| To share | In ArchFlow |
+| --- | --- |
+| A browser preview | Choose **Share → Enable sharing**, then copy the preview link. Anyone with the link can view the latest saved diagram. |
+| A diagram that NoteVault can sync | With sharing enabled, choose **Copy NoteVault Share URL**. Paste the URL into NoteVault and use **Sync** to fetch saved changes. |
+| An offline snapshot | Choose **Export → Export .archflow** or **Share → Download .archflow**. The file includes the current canvas, viewport, and unsaved edits. Publishing is optional. |
 
-NoteVault can request `GET /api/share/{agentId}` directly or use the normal `/preview/{agentId}` link with `Accept: application/json` or `?format=json`. Missing or unpublished diagrams return HTTP 404. Both files and successful JSON responses follow [ArchFlowDocument v1](./types/ArchFlowDocument.ts). Check `type` and `version` before rendering the React Flow nodes and edges read-only. The export timestamp is ISO 8601. Downloads capture the live viewport. Sync uses the viewport saved with the graph or at publication, defaulting to (0, 0) at 100% zoom for older projects. The sync URL in a private snapshot returns 404 until sharing is enabled. Mixed graphs use the generic `sql` schema type and keep their `collection` nodes.
+Public links are available on Pro and AI plans. **Disable sharing** stops future access through both links. Downloaded copies remain available. Review diagram notes, sample data, and SQL before sharing.
+
+**Preview privacy.** The project owner can see a signed-in visitor’s name, verified email, and profile photo in Share analytics. Guest visits remain anonymous. Offline opens and NoteVault sync requests do not count as browser preview visits.
+
+**JSON access.** Request `GET /api/share/{agentId}` or open `/preview/{agentId}` with `?format=json` or `Accept: application/json`. Published diagrams return `200 OK` with [ArchFlowDocument v1](./types/ArchFlowDocument.ts) JSON. Missing or unpublished diagrams return `404`.
 
 ## What ArchFlow does
 
