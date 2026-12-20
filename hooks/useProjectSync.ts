@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useConvex, useMutation } from "convex/react";
-import type { Edge, Node } from "@xyflow/react";
+import { useReactFlow, type Edge, type Node } from "@xyflow/react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import { Agent } from "@/types/AgentTypes";
@@ -26,6 +26,7 @@ export function useProjectSync({
   setSelectedNode,
 }: UseProjectSyncParams) {
   const convex = useConvex();
+  const { getViewport } = useReactFlow();
   const updateAgentDetail = useMutation(api.agent.UpdateAgentDetail);
 
   const [agentDetail, setAgentDetail] = useState<Agent>();
@@ -87,6 +88,7 @@ export function useProjectSync({
         const result = await updateAgentDetail({
           id: agentTableId,
           edges: edgesToSave,
+          viewport: getViewport(),
           nodes: nodesToSave,
           expectedVersion: serverVersionRef.current,
         });
@@ -113,7 +115,7 @@ export function useProjectSync({
         }
       }
     },
-    [agentTableId, getNodes, getEdges, updateAgentDetail]
+    [agentTableId, getNodes, getEdges, getViewport, updateAgentDetail]
   );
 
   const debouncedAutoSave = useCallback(

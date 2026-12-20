@@ -1,3 +1,4 @@
+import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server'
 import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server'
 
 const isPublicRoute = createRouteMatcher([
@@ -20,7 +21,22 @@ function isSocialPreviewCrawler(req: Request): boolean {
   return SOCIAL_CRAWLER_UA.test(ua)
 }
 
-export default clerkMiddleware(async (auth, req) => {
+export default function proxy(req: NextRequest, event: NextFetchEvent) {
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    if (/^\/api\/share\/[^/]+$/.test(req.nextUrl.pathname)) return NextResponse.next()
+    const preview = req.nextUrl.pathname.match(/^\/preview\/([^/]+)$/)
+    if (preview && (req.nextUrl.searchParams.get('format') === 'json' ||
+      req.headers.get('accept')?.toLowerCase().includes('application/json'))) {
+      const url = req.nextUrl.clone()
+      url.pathname = `/api/share/${preview[1]}`
+      return NextResponse.rewrite(url)
+    }
+  }
+
+  return withClerk(req, event)
+}
+
+const withClerk = clerkMiddleware(async (auth, req) => {
   const isAgentBuilderPreviewBot =
     req.nextUrl.pathname.startsWith('/agent-builder') && isSocialPreviewCrawler(req)
 

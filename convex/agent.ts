@@ -1,3 +1,5 @@
+import { viewportValidator } from "./schema";
+import { visualDiagram } from "@/lib/archFlowDocument";
 import { v } from "convex/values";
 import { mutation, query, MutationCtx } from "./_generated/server";
 import { Id } from "./_generated/dataModel";
@@ -5,7 +7,6 @@ import { getSchemaType } from "../lib/schemaClassifier";
 import {
   requireAuthenticatedUser,
   requireProjectOwner,
-  requireVerifiedIdentity,
 } from "./authGuards";
 
 async function resolveMaxProjectQuota(
@@ -171,15 +172,23 @@ export const GetAgentById = query({
 
     if (!project) return null;
 
-    if (!project.published) {
-      const identity = await requireVerifiedIdentity(ctx);
-      const owner = await ctx.db.get(project.userId);
-      if (!owner || owner.email.toLowerCase() !== identity.email.toLowerCase()) {
-        throw new Error("Forbidden: project read access required.");
-      }
-    }
-
+    await requireAuthenticatedUser(ctx, project.userId);
     return project;
+  },
+});
+
+export const GetSharedProject = query({
+  args: { agentId: v.string() },
+  handler: async (ctx, { agentId }) => {
+    const project = await ctx.db
+      .query("AgentTable")
+      .withIndex("by_agentId", q => q.eq("agentId", agentId))
+      .first();
+    if (!project?.published) return null;
+    return {
+      ...visualDiagram(project),
+      updatedAt: project.updatedAt ?? project._creationTime,
+    };
   },
 });
 
@@ -188,6 +197,7 @@ export const UpdateAgentDetail = mutation({
     id: v.id("AgentTable"),
     nodes: v.any(),
     edges: v.any(),
+    viewport: v.optional(viewportValidator),
     expectedVersion: v.optional(v.number()),
   },
 
@@ -208,6 +218,7 @@ export const UpdateAgentDetail = mutation({
     await ctx.db.patch(args.id, {
       edges: args.edges,
       nodes: args.nodes,
+      ...(args.viewport && { viewport: args.viewport }),
       version: nextVersion,
       updatedAt: Date.now(),
     });
@@ -235,11 +246,13 @@ export const PublishAgent = mutation({
   args: {
     id: v.id("AgentTable"),
     published: v.boolean(),
+    viewport: v.optional(viewportValidator),
   },
   handler: async (ctx, args) => {
     await requireProjectOwner(ctx, args.id);
     await ctx.db.patch(args.id, {
       published: args.published,
+      ...(args.viewport && { viewport: args.viewport }),
       updatedAt: Date.now(),
     });
   },

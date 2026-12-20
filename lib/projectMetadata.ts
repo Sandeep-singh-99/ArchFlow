@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "@/convex/_generated/api";
-import { getSchemaType } from "@/lib/schemaClassifier";
 
 const FALLBACK_TITLE = "ArchFlow Schema Studio | Visual SQL & NoSQL ER Designer";
 const FALLBACK_DESC =
@@ -39,7 +38,7 @@ export async function buildProjectMetadata(agentId: string): Promise<Metadata> {
       setTimeout(() => resolve(null), 2500)
     );
     const project = await Promise.race([
-      convex.query(api.agent.GetAgentById, { agentId }),
+      convex.query(api.agent.GetSharedProject, { agentId }),
       timeoutPromise,
     ]);
 
@@ -47,10 +46,10 @@ export async function buildProjectMetadata(agentId: string): Promise<Metadata> {
       return fallbackMetadata();
     }
 
-    const schemaLabel = getSchemaType(project) === "nosql" ? "NoSQL" : "SQL";
+    const schemaLabel = project.schemaType === "mixed" ? "Mixed" : project.schemaType === "nosql" ? "NoSQL" : "SQL";
     const nodeCount = Array.isArray(project.nodes) ? project.nodes.length : 0;
     const edgeCount = Array.isArray(project.edges) ? project.edges.length : 0;
-    const title = `${project.name} — ArchFlow (${schemaLabel})`;
+    const title = `${project.projectName} — ArchFlow (${schemaLabel})`;
     const description = `Visual ${schemaLabel} database architecture with ${nodeCount} node(s) and ${edgeCount} relationship(s), built in ArchFlow.`;
 
     return {

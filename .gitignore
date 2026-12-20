@@ -44,6 +44,8 @@ tests/*
 !tests/loader.mjs
 !tests/studioChat.test.ts
 !tests/autoConnectPreview.test.ts
+!tests/archFlowDocument.test.ts
+!tests/analytics.test.ts
 
 PORTFOLIO.md
 ARCHITECTURE_IMPROVEMENTS.md

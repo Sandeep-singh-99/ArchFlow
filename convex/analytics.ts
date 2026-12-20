@@ -15,6 +15,12 @@ interface VisitRecord {
   timestamp: number;
 }
 
+// Preview sessions use <persistent browser UUID>_<view UUID> or a legacy millisecond timestamp.
+// Keep unrecognized legacy IDs intact and use full sessions for views and duration.
+function visitorKey({ visitorSessionId }: VisitRecord): string {
+  return visitorSessionId.replace(/_(?:\d{13}|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/i, "");
+}
+
 function deduplicateVisitsList<T extends VisitRecord>(visits: T[]): T[] {
   const seenSessions = new Set<string>();
   const result: T[] = [];
@@ -185,7 +191,7 @@ export const GetAgentAnalytics = query({
     const visits = deduplicateVisitsList(rawVisits);
 
     const totalViews = visits.length;
-    const uniqueVisitors = new Set(visits.map((v) => v.visitorSessionId)).size;
+    const uniqueVisitors = new Set(visits.map(visitorKey)).size;
     const totalDurationSeconds = visits.reduce(
       (acc, v) => acc + (v.durationSeconds || 0),
       0
@@ -221,7 +227,7 @@ export const GetUserAnalytics = query({
     const visits = deduplicateVisitsList(rawVisits);
 
     const totalViews = visits.length;
-    const uniqueVisitors = new Set(visits.map((v) => v.visitorSessionId)).size;
+    const uniqueVisitors = new Set(visits.map(visitorKey)).size;
     const totalDurationSeconds = visits.reduce(
       (acc, v) => acc + (v.durationSeconds || 0),
       0
@@ -251,7 +257,7 @@ export const GetUserAnalytics = query({
       };
 
       existing.views += 1;
-      existing.uniqueSet.add(v.visitorSessionId);
+      existing.uniqueSet.add(visitorKey(v));
       existing.totalDurationSeconds += v.durationSeconds || 0;
       archMap.set(v.agentId, existing);
     });

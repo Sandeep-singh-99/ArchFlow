@@ -1,6 +1,8 @@
 import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
 
+export const viewportValidator = v.object({ x: v.number(), y: v.number(), zoom: v.number() })
+
 export default defineSchema({
     UserTable: defineTable({
         name: v.string(),
@@ -23,6 +25,7 @@ export default defineSchema({
         schemaType: v.optional(v.string()),
         config: v.optional(v.any()),
         published: v.boolean(),
+        viewport: v.optional(viewportValidator),
         nodes: v.optional(v.any()),
         edges: v.optional(v.any()),
         agentToolConfig: v.optional(v.any()),

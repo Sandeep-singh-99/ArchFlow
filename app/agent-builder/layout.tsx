@@ -1,5 +1,6 @@
 "use client";
 
+import ProjectAuthBoundary from "@/components/ProjectAuthBoundary";
 import React, { useState } from "react";
 import { ReactFlowProvider, Node, Edge } from "@xyflow/react";
 import { WorkflowContext } from "@/context/WorkflowContext";
@@ -14,19 +15,21 @@ export default function AgentBuilderLayout({
   const [nodeEdges, setNodeEdges] = useState<Edge[]>([]);
 
   return (
-    <ReactFlowProvider>
-      <WorkflowContext.Provider
-        value={{
-          addedNodes,
-          setAddedNodes,
-          nodeEdges,
-          setNodeEdges,
-          selectedNode,
-          setSelectedNode,
-        }}
-      >
-        {children}
-      </WorkflowContext.Provider>
-    </ReactFlowProvider>
+    <ProjectAuthBoundary>
+      <ReactFlowProvider>
+        <WorkflowContext.Provider
+          value={{
+            addedNodes,
+            setAddedNodes,
+            nodeEdges,
+            setNodeEdges,
+            selectedNode,
+            setSelectedNode,
+          }}
+        >
+          {children}
+        </WorkflowContext.Provider>
+      </ReactFlowProvider>
+    </ProjectAuthBoundary>
   );
 }

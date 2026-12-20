@@ -114,7 +114,7 @@ export default function AgentBuilder() {
 
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-background">
-      <Header agentDetail={agentDetail} />
+      <Header key={agentDetail?._id} agentDetail={agentDetail} />
       <div className="flex-1 w-full relative" onClick={handleCanvasWrapperClick}>
         <ReactFlow
           onlyRenderVisibleElements={true}

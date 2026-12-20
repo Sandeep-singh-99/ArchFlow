@@ -25,10 +25,11 @@ import { Label } from "@/components/ui/label";
 import { useReactFlow, getViewportForBounds } from "@xyflow/react";
 
 interface ExportImageDialogProps {
+  onDownload?: () => void;
   architectureName?: string;
 }
 
-export default function ExportImageDialog({ architectureName = "database-schema" }: ExportImageDialogProps) {
+export default function ExportImageDialog({ onDownload, architectureName = "database-schema" }: ExportImageDialogProps) {
   const [open, setOpen] = useState(false);
   const [format, setFormat] = useState<"png" | "svg">("png");
   const [background, setBackground] = useState<"transparent" | "dark" | "light">("dark");
@@ -166,10 +167,7 @@ export default function ExportImageDialog({ architectureName = "database-schema"
         quality: 1,
         filter: (node: HTMLElement) => {
           // Exclude floating controls, minimap, panels from exported image
-          const className =
-            typeof node.className === "string"
-              ? node.className
-              : (node as any)?.className?.baseVal || "";
+          const className = node.getAttribute?.("class") || "";
           if (
             className.includes("react-flow__panel") ||
             className.includes("react-flow__minimap") ||
@@ -281,7 +279,7 @@ export default function ExportImageDialog({ architectureName = "database-schema"
             className="h-8 gap-1.5 text-xs font-semibold hover:border-primary/40 cursor-pointer shadow-xs"
           >
             <ImageIcon className="h-3.5 w-3.5 text-sky-500" />
-            <span>Export Image</span>
+            <span>Export</span>
           </Button>
         </DropdownMenuTrigger>
 
@@ -289,6 +287,14 @@ export default function ExportImageDialog({ architectureName = "database-schema"
           <DropdownMenuLabel className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground px-2 py-1">
             Export Entire Schema
           </DropdownMenuLabel>
+          <DropdownMenuItem disabled={!onDownload} onSelect={onDownload} className="gap-2 p-2 cursor-pointer">
+            <Download className="size-4 text-amber-400" />
+            <div className="flex flex-col">
+              <span className="font-semibold text-xs">Export .archflow</span>
+              <span className="text-[10px] text-muted-foreground">Read-only snapshot for NoteVault</span>
+            </div>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
           <DropdownMenuItem
             onClick={() => handleExport("png", "dark")}
             className="flex items-center gap-2 p-2 rounded cursor-pointer"

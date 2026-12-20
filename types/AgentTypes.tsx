@@ -1,4 +1,4 @@
-import type { Edge, Node } from "@xyflow/react";
+import type { Edge, Node, Viewport } from "@xyflow/react";
 import { Id } from "@/convex/_generated/dataModel";
 
 export type SchemaProjectType = "sql" | "nosql";
@@ -82,6 +82,7 @@ export type Agent = {
   config?: AgentConfig;
   published: boolean;
   userId: Id<"UserTable">;
+  viewport?: Viewport;
   nodes?: SchemaNode[];
   edges?: SchemaEdge[];
   agentToolConfig?: Record<string, unknown>;

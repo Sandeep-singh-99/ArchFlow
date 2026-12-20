@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useMemo, useRef } from "react";
 import { useParams } from "next/navigation";
 import { useQuery, useMutation } from "convex/react";
+import { newPreviewSession } from "@/lib/previewSession";
 import { api } from "@/convex/_generated/api";
 import {
   ReactFlow,
@@ -19,7 +20,6 @@ import "@xyflow/react/dist/style.css";
 
 import { nodeTypes } from "../../agent-builder/_customNodes/nodeTypes";
 import ErRelationshipEdge from "../../agent-builder/_customEdges/ErRelationshipEdge";
-import { getSchemaType } from "@/lib/schemaClassifier";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -109,7 +109,7 @@ function PreviewPageContent() {
   const rawAgentId = typeof agentId === "string" ? agentId : Array.isArray(agentId) ? agentId[0] : "";
 
   const agent = useQuery(
-    api.agent.GetAgentById,
+    api.agent.GetSharedProject,
     rawAgentId ? { agentId: rawAgentId } : "skip"
   );
 
@@ -130,8 +130,8 @@ function PreviewPageContent() {
   const [copied, setCopied] = useState(false);
   const [bgVariant, setBgVariant] = useState<"dots" | "lines" | "cross">("dots");
   const [showMiniMap, setShowMiniMap] = useState(true);
-  const sessionIdRef = useRef<string>("");
-  const hasRecordedRef = useRef(false);
+  const activeView = useRef<{ projectId: string; sessionId: string } | null>(null);
+  const projectId = agent?.projectId;
 
   // Fit view when nodes are initially populated
   useEffect(() => {
@@ -145,80 +145,61 @@ function PreviewPageContent() {
 
   // Analytics tracking: Mount visit + Periodic heartbeat
   useEffect(() => {
-    if (!rawAgentId || !agent || hasRecordedRef.current) return;
-    hasRecordedRef.current = true;
+    if (!projectId) {
+      activeView.current = null;
+      return;
+    }
 
-    // 1. Session Storage Session ID
-    const storageKey = `archflow_preview_session_${rawAgentId}`;
-    let visitorSessionId = sessionStorage.getItem(storageKey);
-    if (!visitorSessionId) {
-      let persistentId = "";
+    function startView(id: string) {
+      let sessionId: string;
       try {
-        persistentId = localStorage.getItem("archflow_visitor_id") || "";
-        if (!persistentId) {
-          persistentId = crypto.randomUUID();
-          localStorage.setItem("archflow_visitor_id", persistentId);
-        }
+        sessionId = newPreviewSession(window.localStorage);
       } catch {
-        persistentId = crypto.randomUUID();
+        // Storage can be unavailable in privacy-restricted browsers.
+        sessionId = crypto.randomUUID();
       }
-      visitorSessionId = `${persistentId}_${Date.now()}`;
-      sessionStorage.setItem(storageKey, visitorSessionId);
-    }
-    sessionIdRef.current = visitorSessionId;
-
-    // 2. Prevent duplicate view record on rapid reloads or within same tab
-    const cooldownKey = `archflow_view_logged_${rawAgentId}`;
-    const alreadyLogged = sessionStorage.getItem(cooldownKey);
-    if (!alreadyLogged) {
-      const env = parseClientEnvironment();
+      activeView.current = { projectId: id, sessionId };
       recordVisit({
-        agentId: rawAgentId,
-        visitorSessionId,
-        referrer: env.referrer,
-        device: env.device,
-        browser: env.browser,
-        os: env.os,
-      })
-        .then((visitId) => {
-          if (visitId) {
-            sessionStorage.setItem(cooldownKey, "true");
-          }
-        })
-        .catch((err) => {
-          console.warn("Analytics visit logging notice:", err);
-        });
+        agentId: id,
+        visitorSessionId: sessionId,
+        ...parseClientEnvironment(),
+      }).catch(err => console.warn("Analytics visit logging notice:", err));
     }
 
-    // 3. Heartbeat for engagement time (every 10s)
-    const interval = setInterval(() => {
-      if (sessionIdRef.current) {
-        heartbeatDuration({
-          visitorSessionId: sessionIdRef.current,
-          additionalSeconds: 10,
-        }).catch(() => {});
-      }
-    }, 10000);
+    // React can replay effects for a single open. A back/forward cache restore
+    // is a new open even though the original component is still mounted.
+    if (activeView.current?.projectId !== projectId) startView(projectId);
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) startView(projectId);
+    };
 
-    // 4. Flush remaining time on page visibility change
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "hidden" && sessionIdRef.current) {
-        heartbeatDuration({
-          visitorSessionId: sessionIdRef.current,
-          additionalSeconds: 3,
-        }).catch(() => {});
+    const heartbeat = (additionalSeconds: number) => {
+      const view = activeView.current;
+      if (view) {
+        heartbeatDuration({ visitorSessionId: view.sessionId, additionalSeconds }).catch(() => {});
       }
     };
+    // Heartbeat for engagement time (every 10s)
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") heartbeat(10);
+    }, 10000);
+
+    // Flush remaining time on page visibility change
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") heartbeat(3);
+    };
+    window.addEventListener("pageshow", handlePageShow);
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
       clearInterval(interval);
+      window.removeEventListener("pageshow", handlePageShow);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [rawAgentId, agent, recordVisit, heartbeatDuration]);
+  }, [projectId, recordVisit, heartbeatDuration]);
 
   // Schema metrics
-  const isNoSql = useMemo(() => getSchemaType(agent) === "nosql", [agent]);
+  const isNoSql = agent?.schemaType === "nosql";
 
   const { tableCount, relationCount } = useMemo(() => {
     let tables = 0;
@@ -316,7 +297,7 @@ function PreviewPageContent() {
           {/* Architecture Title & Badges */}
           <div className="flex items-center gap-2 min-w-0">
             <h1 className="font-bold text-xs sm:text-sm text-foreground truncate max-w-[140px] sm:max-w-[260px] md:max-w-[340px]">
-              {agent.name}
+              {agent.projectName}
             </h1>
 
             <Badge
@@ -332,7 +313,7 @@ function PreviewPageContent() {
               ) : (
                 <Database className="h-3 w-3 text-[#ffee72]" />
               )}
-              <span>{isNoSql ? "NoSQL" : "SQL"}</span>
+              <span>{agent.schemaType === "mixed" ? "Mixed" : isNoSql ? "NoSQL" : "SQL"}</span>
             </Badge>
 
             {/* Read-Only Guard Badge */}

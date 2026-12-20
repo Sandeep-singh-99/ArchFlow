@@ -1,6 +1,9 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { useState } from "react";
+import { useReactFlow } from "@xyflow/react";
+import { archFlowDocument, archFlowFilename, visualDiagram } from "@/lib/archFlowDocument";
 import { Agent } from "@/types/AgentTypes";
 import {
   ChevronLeft,
@@ -50,6 +53,22 @@ type Props = {
 };
 
 export default function Header({ agentDetail }: Props) {
+  const { toObject } = useReactFlow();
+  const [published, setPublished] = useState(agentDetail?.published);
+
+  function downloadDiagram() {
+    if (!agentDetail) return;
+    const { nodes, edges, viewport } = toObject();
+    const diagram = visualDiagram({ ...agentDetail, nodes, edges, viewport });
+    const payload = archFlowDocument(diagram, window.location.origin);
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = archFlowFilename(diagram.projectName);
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+
   const schemaType = getSchemaType(agentDetail);
   const isNoSql = schemaType === "nosql";
 
@@ -89,13 +108,18 @@ export default function Header({ agentDetail }: Props) {
 
       <div className="flex items-center gap-2 sm:gap-2.5">
         {/* 1. Share Preview Link & Live Analytics */}
-        <ShareProjectDialog agentDetail={agentDetail} />
+        <ShareProjectDialog
+          agentDetail={agentDetail}
+          published={published}
+          onSharingChange={setPublished}
+          onDownload={downloadDiagram}
+        />
 
         {/* 2. Real SQL & NoSQL DDL Exporter (Free & All tiers) */}
         <SqlExportDialog agentDetail={agentDetail} />
 
         {/* 3. Export High-Res Image (PNG/SVG) (Free & All tiers) */}
-        <ExportImageDialog architectureName={agentDetail?.name || "database-schema"} />
+        <ExportImageDialog onDownload={agentDetail ? downloadDiagram : undefined} architectureName={agentDetail?.name || "database-schema"} />
 
         {/* 4. CASCADE Drop Simulator (Pro & AI tier) */}
         <CascadeSimulatorDialog agentDetail={agentDetail} />

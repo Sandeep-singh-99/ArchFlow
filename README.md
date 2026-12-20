@@ -19,6 +19,14 @@ A static ER diagram can show that two tables are related, but it often leaves de
 - **Define rules where the data lives.** Give an order a status enum with allowed values such as `pending`, `paid`, and `shipped`. Add an index for a common lookup, sketch a view for reporting, or decide whether a MongoDB address belongs in an embedded document or a separate collection.
 - **Review changes and carry the design into the project.** Trace the tables and views affected by a proposed drop, then export a diagram for discussion and database definitions for implementation.
 
+## Sharing diagrams with NoteVault Desktop
+
+Use **Export → Export .archflow** to save the current canvas, including its viewport and unsaved edits. A snapshot works without publishing. It can include diagram notes, example data, and SQL, so review those before sharing the file.
+
+For a live view, choose **Share → Enable sharing → Copy NoteVault Share URL**. Anyone with the link can read the latest saved diagram. **Disable sharing** stops future requests. Downloaded copies remain available.
+
+NoteVault can request `GET /api/share/{agentId}` directly or use the normal `/preview/{agentId}` link with `Accept: application/json` or `?format=json`. Missing or unpublished diagrams return HTTP 404. Both files and successful JSON responses follow [ArchFlowDocument v1](./types/ArchFlowDocument.ts). Check `type` and `version` before rendering the React Flow nodes and edges read-only. The export timestamp is ISO 8601. Downloads capture the live viewport. Sync uses the viewport saved with the graph or at publication, defaulting to (0, 0) at 100% zoom for older projects. The sync URL in a private snapshot returns 404 until sharing is enabled. Mixed graphs use the generic `sql` schema type and keep their `collection` nodes.
+
 ## What ArchFlow does
 
 - **Model SQL and NoSQL visually.** Drag entities onto a React Flow canvas with pan, zoom, a minimap, and automatic Dagre layout. Model SQL tables with typed columns and key constraints, plus views, indexes, functions, triggers, and enums. Model MongoDB collections, documents, embedded objects, references, indexes, and validation rules.
@@ -107,7 +115,7 @@ CONVEX_SERVER_SECRET=
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 ```
 
-- **Clerk and Convex.** Configure the Clerk `convex` JWT template with audience `convex` and verified primary-email claims (`email` and `email_verified`). Set `CLERK_JWT_ISSUER_DOMAIN` to the Clerk Frontend API URL in Convex. The checked-in `convex/auth.config.ts` has an empty provider list, so configure the Clerk provider for your deployment and deploy the Convex schema and auth configuration before relying on authenticated canvas saves or Studio Chat. [Convex and Clerk setup](https://docs.convex.dev/auth/clerk)
+- **Clerk and Convex.** Configure the Clerk `convex` JWT template with audience `convex` and verified primary-email claims (`email` and `email_verified`). Set `CLERK_JWT_ISSUER_DOMAIN` to the Clerk Frontend API URL in Convex. The provider in `convex/auth.config.ts` reads this setting. Use `{{user.primary_email_address}}` for `email` and `{{user.email_verified}}` for `email_verified`. Deploy the Convex functions and auth configuration together. [Convex and Clerk setup](https://docs.convex.dev/auth/clerk)
 - **Gemini.** Set `GOOGLE_API_KEY` on the Next.js server for the AI tools. The key manager also supports a comma-separated `GEMINI_API_KEYS` pool.
 - **Razorpay.** Set the checkout keys and webhook secret on the Next.js server, and configure the same `CONVEX_SERVER_SECRET` in Next.js and Convex. Use the billing dashboard at `/dashboard/pricing` to review plan access and transactions.
 

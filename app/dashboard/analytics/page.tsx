@@ -81,8 +81,8 @@ function EmptyState({ icon: Icon, title, children }: {
 
 function AnalyticsSummary({ data }: { data: Analytics }) {
   const metrics = [
-    { label: "Link views", value: number.format(data.totalViews), detail: "Total preview opens", icon: Eye, color: "text-[#ffe47a] bg-[#ffe47a]/10" },
-    { label: "Unique visitors", value: number.format(data.uniqueVisitors), detail: "Distinct browser sessions", icon: Users, color: "text-violet-300 bg-violet-300/10" },
+    { label: "Link views", value: number.format(data.totalViews), detail: "Includes revisits and refreshes", icon: Eye, color: "text-[#ffe47a] bg-[#ffe47a]/10" },
+    { label: "Unique visitors", value: number.format(data.uniqueVisitors), detail: "Each browser counted once", icon: Users, color: "text-violet-300 bg-violet-300/10" },
     { label: "Total time spent", value: formatDuration(data.totalDurationSeconds), detail: "Across all visits", icon: Clock, color: "text-emerald-300 bg-emerald-300/10" },
     { label: "Average duration", value: formatDuration(data.avgDurationSeconds), detail: "Time per visit", icon: Activity, color: "text-sky-300 bg-sky-300/10" },
   ];

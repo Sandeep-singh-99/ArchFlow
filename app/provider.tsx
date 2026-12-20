@@ -1,6 +1,6 @@
 "use client";
 import { useUser } from "@clerk/nextjs";
-import { useMutation, useQuery } from "convex/react";
+import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../convex/_generated/api";
 import { Doc } from "../convex/_generated/dataModel";
@@ -8,27 +8,30 @@ import { UserDetailContext } from "@/context/UserDetailContext";
 
 export default function Provider({ children }: { children: React.ReactNode }) {
   const { user } = useUser();
+  const { isAuthenticated } = useConvexAuth();
   const createUser = useMutation(api.user.CreateNewUser);
   const [localUserDetails, setLocalUserDetails] = useState<Doc<"UserTable"> | null>(null);
 
-  const userEmail = user?.primaryEmailAddress?.emailAddress;
+  const userEmail = isAuthenticated && user?.primaryEmailAddress?.verification.status === "verified"
+    ? user.primaryEmailAddress.emailAddress
+    : undefined;
   const liveDbUser = useQuery(
     api.user.GetUserByEmail,
     userEmail ? { email: userEmail } : "skip"
   );
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || !userEmail) return;
     let isMounted = true;
     createUser({
       name: user.fullName ?? "",
-      email: user.primaryEmailAddress?.emailAddress ?? "",
+      email: userEmail,
       imageUrl: user.imageUrl ?? "",
     })
       .then((result) => {
         if (isMounted && result) {
           setLocalUserDetails((prev) => {
-            if (!prev) return result as Doc<"UserTable">;
+            if (!prev || prev.email !== userEmail) return result as Doc<"UserTable">;
             return {
               ...(result as Doc<"UserTable">),
               ...prev,
@@ -44,9 +47,11 @@ export default function Provider({ children }: { children: React.ReactNode }) {
     return () => {
       isMounted = false;
     };
-  }, [user, createUser]);
+  }, [user, userEmail, createUser]);
 
   const userDetails = useMemo(() => {
+    if (!userEmail) return null;
+    if (localUserDetails?.email !== userEmail) return liveDbUser ?? null;
     if (liveDbUser) {
       return {
         ...liveDbUser,
@@ -57,7 +62,7 @@ export default function Provider({ children }: { children: React.ReactNode }) {
       };
     }
     return localUserDetails ?? null;
-  }, [localUserDetails, liveDbUser]);
+  }, [localUserDetails, liveDbUser, userEmail]);
 
   const setUserDetails = useCallback(
     (action: React.SetStateAction<Doc<"UserTable"> | null>) => {
