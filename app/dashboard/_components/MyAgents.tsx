@@ -33,20 +33,16 @@ import DashboardToolbar, {
   ViewMode,
 } from "./DashboardToolbar";
 import { getSchemaType } from "@/lib/schemaClassifier";
-import { Skeleton } from "@/components/ui/skeleton";
 
 export type DashboardProject = FunctionReturnType<typeof api.agent.GetUserAgentsList>[number];
 
 interface MyAgentsProps {
-  agents: DashboardProject[] | undefined;
+  agents: DashboardProject[];
   userId?: Id<"UserTable">;
   onOpenCreateDialog: () => void;
 }
 
-const emptyProjects: DashboardProject[] = [];
-
-export default function MyAgents({ agents, userId, onOpenCreateDialog }: MyAgentsProps) {
-  const agentList = agents ?? emptyProjects;
+export default function MyAgents({ agents: agentList, userId, onOpenCreateDialog }: MyAgentsProps) {
   const deleteAgentMutation = useMutation(api.agent.DeleteAgent);
   const [deleteId, setDeleteId] = useState<Id<"AgentTable"> | null>(null);
   const [deleteName, setDeleteName] = useState<string>("");
@@ -130,23 +126,6 @@ export default function MyAgents({ agents, userId, onOpenCreateDialog }: MyAgent
 
     return result;
   }, [agentList, searchQuery, typeFilter, statusFilter, sortBy]);
-
-  if (!agents) {
-    return (
-      <div role="status" className="space-y-6">
-        <span className="sr-only">Loading your architectures</span>
-        {/* Shimmering Metrics Bar Skeleton */}
-        <Skeleton aria-hidden className="h-24 rounded-2xl motion-reduce:animate-none" />
-        <section aria-labelledby="project-library-loading" className="space-y-4">
-          <h2 id="project-library-loading" className="text-xl font-semibold tracking-tight">Your architectures</h2>
-          {/* Shimmering Cards Skeleton */}
-          <div aria-hidden className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {[1, 2, 3].map((item) => <Skeleton key={item} className="h-48 rounded-2xl motion-reduce:animate-none" />)}
-          </div>
-        </section>
-      </div>
-    );
-  }
 
   return (
     <div className="w-full space-y-6">

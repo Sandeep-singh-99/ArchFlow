@@ -5,14 +5,14 @@ import { useConvexAuth } from "convex/react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 
-export default function ProjectAuthBoundary({ children }: { children: ReactNode }) {
+export default function ProjectAuthBoundary({ children, fallback }: { children: ReactNode; fallback?: ReactNode }) {
   const { isLoaded, user } = useUser();
   const { isLoading, isAuthenticated } = useConvexAuth();
   const { openUserProfile, redirectToSignIn } = useClerk();
 
   // Clerk can finish signing in before Convex accepts the session token.
   if (!isLoaded || isLoading) {
-    return <p role="status" className="p-6 text-sm text-muted-foreground">Connecting to your workspace…</p>;
+    return fallback ?? <p role="status" className="p-6 text-sm text-muted-foreground">Connecting to your workspace…</p>;
   }
 
   const verified = user?.primaryEmailAddress?.verification.status === "verified";

@@ -1,5 +1,6 @@
 "use client";
 
+import { SidebarPlanSkeleton } from "./DashboardLoading";
 import { useContext } from "react";
 import { useAuth } from "@clerk/nextjs";
 import { useQuery } from "convex/react";
@@ -167,42 +168,44 @@ export function AppSidebar() {
 
         {/* Sidebar footer: tier and quota status */}
         <SidebarFooter className="border-t border-sidebar-border px-3 py-3 group-data-[collapsible=icon]:px-1">
-          <section aria-label="Workspace plan" className="rounded-xl border border-white/10 bg-[radial-gradient(ellipse_at_top_left,#242034,#15141d_75%)] p-3 group-data-[collapsible=icon]:hidden">
-            <div className="flex items-center gap-2.5">
-              <span className={cn("grid size-8 shrink-0 place-items-center rounded-lg border", planColor)}>
-                <PlanIcon aria-hidden className="size-4" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-xs text-muted-foreground">Current plan</p>
-                <p className="wrap-anywhere text-sm font-semibold">{planName}</p>
+          {projects === undefined ? <SidebarPlanSkeleton /> : (
+            <section aria-label="Workspace plan" className="rounded-xl border border-white/10 bg-[radial-gradient(ellipse_at_top_left,#242034,#15141d_75%)] p-3 group-data-[collapsible=icon]:hidden">
+              <div className="flex items-center gap-2.5">
+                <span className={cn("grid size-8 shrink-0 place-items-center rounded-lg border", planColor)}>
+                  <PlanIcon aria-hidden className="size-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs text-muted-foreground">Current plan</p>
+                  <p className="wrap-anywhere text-sm font-semibold">{planName}</p>
+                </div>
               </div>
-            </div>
-            <p className="mt-3 text-xs leading-relaxed tabular-nums text-muted-foreground">{usageLabel}</p>
+              <p className="mt-3 text-xs leading-relaxed tabular-nums text-muted-foreground">{usageLabel}</p>
 
-            {/* Quota progress bar */}
-            {!isUnlimited && totalProjects !== undefined && (
-              <div
-                role="progressbar"
-                aria-label="Project slots used"
-                aria-valuemin={0}
-                aria-valuemax={quota}
-                aria-valuenow={Math.min(totalProjects, quota)}
-                aria-valuetext={usageLabel}
-                className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-black/45"
+              {/* Quota progress bar */}
+              {!isUnlimited && totalProjects !== undefined && (
+                <div
+                  role="progressbar"
+                  aria-label="Project slots used"
+                  aria-valuemin={0}
+                  aria-valuemax={quota}
+                  aria-valuenow={Math.min(totalProjects, quota)}
+                  aria-valuetext={usageLabel}
+                  className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-black/45"
+                >
+                  <div className="h-full rounded-full bg-[#ffe47a]" style={{ width: Math.min((totalProjects / quota) * 100, 100) + "%" }} />
+                </div>
+              )}
+
+              <Button
+                asChild
+                size="sm"
+                variant="outline"
+                className="mt-3 h-8 w-full justify-between border-white/10 bg-white/5 text-xs hover:bg-white/10 focus-visible:ring-[#ffe47a]"
               >
-                <div className="h-full rounded-full bg-[#ffe47a]" style={{ width: Math.min((totalProjects / quota) * 100, 100) + "%" }} />
-              </div>
-            )}
-
-            <Button
-              asChild
-              size="sm"
-              variant="outline"
-              className="mt-3 h-8 w-full justify-between border-white/10 bg-white/5 text-xs hover:bg-white/10 focus-visible:ring-[#ffe47a]"
-            >
-              <Link href="/dashboard/pricing" onNavigate={closeMobile}>{planAction} <ArrowUpRight aria-hidden /></Link>
-            </Button>
-          </section>
+                <Link href="/dashboard/pricing" onNavigate={closeMobile}>{planAction} <ArrowUpRight aria-hidden /></Link>
+              </Button>
+            </section>
+          )}
 
           <SidebarMenu className="hidden group-data-[collapsible=icon]:flex">
             <SidebarMenuItem className="flex justify-center">
