@@ -12,9 +12,11 @@ import type * as admin from "../admin.js";
 import type * as adminAuth from "../adminAuth.js";
 import type * as agent from "../agent.js";
 import type * as analytics from "../analytics.js";
+import type * as authGuards from "../authGuards.js";
 import type * as chat from "../chat.js";
 import type * as payments from "../payments.js";
 import type * as plans from "../plans.js";
+import type * as snapshots from "../snapshots.js";
 import type * as user from "../user.js";
 
 import type {
@@ -36,9 +38,11 @@ declare const fullApi: ApiFromModules<{
   adminAuth: typeof adminAuth;
   agent: typeof agent;
   analytics: typeof analytics;
+  authGuards: typeof authGuards;
   chat: typeof chat;
   payments: typeof payments;
   plans: typeof plans;
+  snapshots: typeof snapshots;
   user: typeof user;
 }>;
 declare const fullApiWithMounts: typeof fullApi;

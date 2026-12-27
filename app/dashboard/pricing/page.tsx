@@ -396,7 +396,14 @@ export default function PricingPage() {
 
   const shownCycle = hasPaidPlan ? subscription?.subscriptionBillingCycle ?? "monthly" : billingCycle;
   const period = shownCycle === "yearly" ? "year" : "month";
-  const currentPlan = displayPlans.find((plan) => plan.planCode === currentSub);
+  const currentPlan = displayPlans.find((plan) => {
+    if (subscription?.subscriptionPlanId && String(plan._id) === String(subscription.subscriptionPlanId)) {
+      return true;
+    }
+    const rawSub = subscription?.subscription?.trim().toLowerCase();
+    const planCode = plan.planCode.trim().toLowerCase();
+    return (hasPaidPlan && rawSub === planCode) || planCode === currentSub;
+  });
   const subscriptionReady = savedUser !== undefined;
   const plans = displayPlans.map((plan) => {
     const isDiscountExpired = Boolean(
@@ -518,7 +525,9 @@ export default function PricingPage() {
         ) : (
           <div className={cn("grid gap-4 md:grid-cols-2 xl:grid-cols-3", plans.length >= 4 && "2xl:grid-cols-4")}>
             {plans.map(({ plan, price, originalPrice, quota, hasActiveDiscount, isDiscountExpired }) => {
-              const isCurrent = subscriptionReady && currentSub === plan.planCode;
+              const isCurrent = subscriptionReady && (
+                hasPaidPlan ? currentPlan?._id === plan._id : currentSub === plan.planCode
+              );
               const isSelected = !hasPaidPlan && selectedPlanCode === plan.planCode;
               const isProcessing = processingPlanId === plan.planCode;
               const Icon = plan.planCode === "ai" ? Sparkles : plan.planCode === "free" ? Database : Layers;

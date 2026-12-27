@@ -137,12 +137,38 @@ export const ConsumeAiTokens = mutation({
       return { allowed: false as const, status: 404, reason: "User account not found." };
     }
 
-    const activePlan = getActiveSubscription(user);
+    let activePlan = getActiveSubscription(user);
+    if (args.requireAiPlan !== false && activePlan !== "ai" && activePlan !== "free") {
+      const planId = user.subscriptionPlanId
+        ? ctx.db.normalizeId("PlanTable", user.subscriptionPlanId)
+        : null;
+      const plan =
+        (planId ? await ctx.db.get(planId) : null) ??
+        (user.subscription
+          ? await ctx.db
+              .query("PlanTable")
+              .withIndex("by_planCode", (q) => q.eq("planCode", user.subscription!))
+              .first()
+          : null);
+      if (
+        plan?.features.some((f) => {
+          const lower = f.toLowerCase();
+          return (
+            lower.includes("auto-connect") ||
+            lower.includes("copilot") ||
+            lower.includes("cardinality")
+          );
+        })
+      ) {
+        activePlan = "ai";
+      }
+    }
+
     if (args.requireAiPlan !== false && activePlan !== "ai") {
       return {
         allowed: false as const,
         status: 403,
-        reason: "AI Copilot requires an active AI Architect Pro plan.",
+        reason: `AI Copilot requires an active AI Architect Pro plan. (active plan: ${activePlan}, saved subscription: ${user.subscription || "none"})`,
       };
     }
 

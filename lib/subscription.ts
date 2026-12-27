@@ -9,7 +9,10 @@ export function getActiveSubscription(account: Subscription | null | undefined, 
   }
 
   const code = account.subscription?.trim().toLowerCase();
+  if (!code) return "free";
   if (code === "active") return "pro";
   if (code === "ai_unlimited") return "ai";
-  return code || "free";
+  if (/(^|[^a-z])ai([^a-z]|$)/.test(code)) return "ai";
+  if (/(^|[^a-z])pro([^a-z]|$)/.test(code)) return "pro";
+  return code;
 }
