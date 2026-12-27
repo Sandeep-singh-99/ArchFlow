@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { verifyAdmin } from "./adminAuth";
+import { getActiveSubscription } from "../lib/subscription";
 
 // =========================================================================
 // Overview & Platform Metrics
@@ -32,10 +33,10 @@ export const GetAdminOverviewMetrics = query({
     let freeCount = 0;
 
     users.forEach((u) => {
-      const sub = (u.subscription || "").toLowerCase();
-      if (sub === "ai" || sub === "ai_unlimited") {
+      const sub = getActiveSubscription(u);
+      if (sub === "ai") {
         aiCount++;
-      } else if (sub === "active" || sub === "pro") {
+      } else if (sub === "pro") {
         proCount++;
       } else {
         freeCount++;
@@ -54,23 +55,26 @@ export const GetAdminOverviewMetrics = query({
     let proRevenue = 0;
     let aiRevenue = 0;
     let otherRevenue = 0;
+    let totalCollected = 0;
 
     if (successfulPayments.length > 0) {
       successfulPayments.forEach((p) => {
+        totalCollected += p.amount;
         const monthly = p.billingCycle === "yearly" ? p.amount / 12 : p.amount;
-        if (p.planCode === "ai") {
+        const tier = getActiveSubscription({ subscription: p.planCode });
+        if (tier === "ai") {
           aiRevenue += monthly;
-        } else if (p.planCode === "pro") {
+        } else if (tier === "pro") {
           proRevenue += monthly;
         } else {
           otherRevenue += monthly;
         }
       });
     } else if (paidUsers > 0) {
-      // Fallback: Use live PlanTable prices or standard INR tier prices if no payment records exist yet
+      // Fallback: Use live PlanTable prices if no payment records exist yet
       const plans = await ctx.db.query("PlanTable").collect();
-      const proPlan = plans.find((pl) => pl.planCode === "pro");
-      const aiPlan = plans.find((pl) => pl.planCode === "ai");
+      const proPlan = plans.find((pl) => getActiveSubscription({ subscription: pl.planCode }) === "pro");
+      const aiPlan = plans.find((pl) => getActiveSubscription({ subscription: pl.planCode }) === "ai");
       const proPrice = proPlan?.monthlyPrice ?? 1499;
       const aiPrice = aiPlan?.monthlyPrice ?? 3999;
       proRevenue = proCount * proPrice;
@@ -135,8 +139,10 @@ export const GetAdminOverviewMetrics = query({
       earnings: {
         mrr,
         arr,
+        totalCollected: Math.round(totalCollected),
         proRevenue: Math.round(proRevenue),
         aiRevenue: Math.round(aiRevenue),
+        otherRevenue: Math.round(otherRevenue),
       },
       schemas: {
         total: totalSchemas,
@@ -178,10 +184,10 @@ export const GetAllUsers = query({
     });
 
     return users.map((u) => {
-      const sub = (u.subscription || "").toLowerCase();
+      const activePlan = getActiveSubscription(u);
       let plan = "Free Tier";
-      if (sub === "ai" || sub === "ai_unlimited") plan = "AI Unlimited";
-      else if (sub === "active" || sub === "pro") plan = "Pro Architect";
+      if (activePlan === "ai") plan = "AI Architect Pro";
+      else if (activePlan === "pro") plan = "Pro Architect";
 
       return {
         _id: u._id,
@@ -190,6 +196,7 @@ export const GetAllUsers = query({
         imageUrl: u.imageUrl,
         role: u.role || "user",
         subscription: u.subscription || "free",
+        activePlan,
         planLabel: plan,
         token: u.token,
         schemaCount: agentCountByUser.get(String(u._id)) || 0,
@@ -402,5 +409,82 @@ export const DeleteFeedback = mutation({
     await verifyAdmin(ctx, args.adminUserId);
     await ctx.db.delete(args.feedbackId);
     return { success: true };
+  },
+});
+
+// =========================================================================
+// Read-Only Project Directory (Admin View Only)
+// =========================================================================
+
+export const GetAllProjects = query({
+  args: {
+    adminUserId: v.optional(v.id("UserTable")),
+  },
+  handler: async (ctx, args) => {
+    await verifyAdmin(ctx, args.adminUserId);
+
+    const [users, agents] = await Promise.all([
+      ctx.db.query("UserTable").collect(),
+      ctx.db.query("AgentTable").collect(),
+    ]);
+
+    const userMap = new Map(users.map((u) => [String(u._id), u]));
+
+    return agents
+      .map((a) => {
+        const owner = userMap.get(String(a.userId));
+        return {
+          _id: a._id,
+          agentId: a.agentId,
+          name: a.name,
+          schemaType: a.schemaType || "sql",
+          published: a.published,
+          nodeCount: Array.isArray(a.nodes) ? a.nodes.length : 0,
+          edgeCount: Array.isArray(a.edges) ? a.edges.length : 0,
+          updatedAt: a.updatedAt ?? a._creationTime,
+          owner: {
+            name: owner?.name || "Unknown User",
+            email: owner?.email || "",
+            imageUrl: owner?.imageUrl || "",
+          },
+        };
+      })
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  },
+});
+
+export const GetProjectByIdForAdmin = query({
+  args: {
+    agentId: v.string(),
+    adminUserId: v.optional(v.id("UserTable")),
+  },
+  handler: async (ctx, args) => {
+    await verifyAdmin(ctx, args.adminUserId);
+
+    const project = await ctx.db
+      .query("AgentTable")
+      .withIndex("by_agentId", (q) => q.eq("agentId", args.agentId))
+      .first();
+
+    if (!project) return null;
+
+    const owner = await ctx.db.get(project.userId);
+
+    return {
+      _id: project._id,
+      agentId: project.agentId,
+      name: project.name,
+      schemaType: project.schemaType || "sql",
+      published: project.published,
+      nodes: project.nodes ?? [],
+      edges: project.edges ?? [],
+      viewport: project.viewport,
+      updatedAt: project.updatedAt ?? project._creationTime,
+      owner: {
+        name: owner?.name || "Unknown User",
+        email: owner?.email || "",
+        imageUrl: owner?.imageUrl || "",
+      },
+    };
   },
 });

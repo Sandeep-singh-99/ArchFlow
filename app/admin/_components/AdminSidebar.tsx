@@ -25,6 +25,7 @@ import {
   Sparkles,
   ExternalLink,
   Layers,
+  FolderKanban,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -44,6 +45,11 @@ const ADMIN_NAVIGATION = [
     title: "User Directory",
     url: "/admin/users",
     icon: Users,
+  },
+  {
+    title: "User Projects",
+    url: "/admin/projects",
+    icon: FolderKanban,
   },
   {
     title: "Platform Analytics",

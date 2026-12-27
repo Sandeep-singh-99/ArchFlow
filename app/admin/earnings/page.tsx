@@ -1,30 +1,37 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { getActiveSubscription } from "@/lib/subscription";
 import {
   DollarSign,
   TrendingUp,
   CreditCard,
-  Users,
-  Sparkles,
-  ArrowUpRight,
   ShieldCheck,
   Zap,
   Receipt,
   Layers,
 } from "lucide-react";
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 
+const formatINR = (amount: number) => `₹${Math.round(amount).toLocaleString("en-IN")}`;
+const dateFormat = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" });
+
+function formatQuota(quota?: number) {
+  if (!quota || quota >= 999) return "Unlimited projects";
+  return quota === 1 ? "1 project" : `${quota.toLocaleString("en-IN")} projects`;
+}
+
 export default function AdminEarningsPage() {
   const metrics = useQuery(api.admin.GetAdminOverviewMetrics, {});
   const users = useQuery(api.admin.GetAllUsers, {});
   const payments = useQuery(api.payments.GetAllPayments, {});
+  const plans = useQuery(api.plans.GetAllPlans, {});
 
   if (!metrics || !users) {
     return (
@@ -40,9 +47,15 @@ export default function AdminEarningsPage() {
   }
 
   const { users: userStats, earnings } = metrics;
-  const payingUsers = users.filter(
-    (u) => u.subscription === "pro" || u.subscription === "active" || u.subscription === "ai"
-  );
+  const payingUsers = users.filter((u) => u.activePlan === "pro" || u.activePlan === "ai");
+
+  const findPlan = (tier: "free" | "pro" | "ai") =>
+    plans?.find((p) => p.isActive && getActiveSubscription({ subscription: p.planCode }) === tier) ??
+    plans?.find((p) => getActiveSubscription({ subscription: p.planCode }) === tier);
+
+  const proPlan = findPlan("pro");
+  const aiPlan = findPlan("ai");
+  const freePlan = findPlan("free");
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
@@ -51,23 +64,27 @@ export default function AdminEarningsPage() {
         <div>
           <h1 className="text-xl font-bold tracking-tight flex items-center gap-2">
             <DollarSign className="h-5 w-5 text-emerald-400" />
-            <span>Earnings & Subscription Revenue</span>
+            <span>Earnings &amp; Subscription Revenue</span>
           </h1>
           <p className="text-xs text-muted-foreground">
-            Financial metrics, Monthly Recurring Revenue (MRR), subscription tier conversions, and active subscribers.
+            Live financial metrics, Monthly Recurring Revenue (MRR), tier conversions, and verified payments.
           </p>
         </div>
-        <Link href="/admin/plans">
-          <Button size="sm" variant="outline" className="text-xs font-semibold border-amber-500/30 text-amber-400 hover:bg-amber-500/10">
+        <Button
+          asChild
+          size="sm"
+          variant="outline"
+          className="text-xs font-semibold border-amber-500/30 text-amber-400 hover:bg-amber-500/10 w-fit"
+        >
+          <Link href="/admin/plans">
             <Layers className="h-3.5 w-3.5 mr-1.5" />
-            Manage Plans & Tiers
-          </Button>
-        </Link>
+            Manage Plans &amp; Tiers
+          </Link>
+        </Button>
       </div>
 
       {/* Top 4 Financial Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Estimated MRR */}
         <Card className="border-border bg-card/60">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-xs font-medium text-muted-foreground">
@@ -79,15 +96,14 @@ export default function AdminEarningsPage() {
           </CardHeader>
           <CardContent className="space-y-1">
             <div className="text-2xl font-bold font-mono text-emerald-400">
-              ₹{earnings.mrr.toLocaleString()}
+              {formatINR(earnings.mrr)}
             </div>
             <p className="text-[11px] text-muted-foreground">
-              Monthly Recurring Revenue
+              Collected: {formatINR(earnings.totalCollected)}
             </p>
           </CardContent>
         </Card>
 
-        {/* Estimated ARR */}
         <Card className="border-border bg-card/60">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-xs font-medium text-muted-foreground">
@@ -99,7 +115,7 @@ export default function AdminEarningsPage() {
           </CardHeader>
           <CardContent className="space-y-1">
             <div className="text-2xl font-bold font-mono text-foreground">
-              ₹{earnings.arr.toLocaleString()}
+              {formatINR(earnings.arr)}
             </div>
             <p className="text-[11px] text-muted-foreground">
               Annual projected gross
@@ -107,7 +123,6 @@ export default function AdminEarningsPage() {
           </CardContent>
         </Card>
 
-        {/* Paying Customers */}
         <Card className="border-border bg-card/60">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-xs font-medium text-muted-foreground">
@@ -127,7 +142,6 @@ export default function AdminEarningsPage() {
           </CardContent>
         </Card>
 
-        {/* ARPU */}
         <Card className="border-border bg-card/60">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-xs font-medium text-muted-foreground">
@@ -148,19 +162,24 @@ export default function AdminEarningsPage() {
         </Card>
       </div>
 
-      {/* Plan Revenue Breakdown */}
+      {/* Live Plan Revenue Breakdown */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Pro Plan Card */}
         <Card className="border-border bg-card/60 border-l-4 border-l-emerald-500">
           <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <Badge variant="outline" className="border-emerald-500/30 text-emerald-400 bg-emerald-500/10 font-mono text-[10px]">
-                ₹1,499 / Month
+                {proPlan ? `${formatINR(proPlan.monthlyPrice)} / Month` : "Pro Tier"}
               </Badge>
-              <span className="text-xs font-mono font-bold text-emerald-400">₹{earnings.proRevenue}/mo</span>
+              <span className="text-xs font-mono font-bold text-emerald-400">
+                {formatINR(earnings.proRevenue)}/mo
+              </span>
             </div>
-            <CardTitle className="text-sm font-semibold pt-1">Pro Architect Plan</CardTitle>
-            <CardDescription className="text-xs">Unlimited SQL/NoSQL schemas & DDL migrations</CardDescription>
+            <CardTitle className="text-sm font-semibold pt-1">
+              {proPlan?.name ?? "Pro Architect"}
+            </CardTitle>
+            <CardDescription className="text-xs">
+              {proPlan ? formatQuota(proPlan.projectQuota) : "Multi-domain & DDL exports"}
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
             <div className="flex items-center justify-between text-xs">
@@ -169,22 +188,29 @@ export default function AdminEarningsPage() {
             </div>
             <div className="flex items-center justify-between text-xs">
               <span className="text-muted-foreground">Annual Gross</span>
-              <span className="font-mono font-bold">₹{(earnings.proRevenue * 12).toLocaleString()}</span>
+              <span className="font-mono font-bold">{formatINR(earnings.proRevenue * 12)}</span>
             </div>
           </CardContent>
         </Card>
 
-        {/* AI Unlimited Plan Card */}
         <Card className="border-border bg-card/60 border-l-4 border-l-primary">
           <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <Badge variant="outline" className="border-primary/30 text-primary bg-primary/10 font-mono text-[10px]">
-                ₹3,999 / Month
+                {aiPlan ? `${formatINR(aiPlan.monthlyPrice)} / Month` : "AI Tier"}
               </Badge>
-              <span className="text-xs font-mono font-bold text-primary">₹{earnings.aiRevenue}/mo</span>
+              <span className="text-xs font-mono font-bold text-primary">
+                {formatINR(earnings.aiRevenue)}/mo
+              </span>
             </div>
-            <CardTitle className="text-sm font-semibold pt-1">AI Architect Unlimited</CardTitle>
-            <CardDescription className="text-xs">Unlimited Gemini AI canvas generation & tokens</CardDescription>
+            <CardTitle className="text-sm font-semibold pt-1">
+              {aiPlan?.name ?? "AI Architect Pro"}
+            </CardTitle>
+            <CardDescription className="text-xs">
+              {aiPlan
+                ? `${formatQuota(aiPlan.projectQuota)} · ${aiPlan.tokenQuota.toLocaleString("en-IN")} tokens`
+                : "AI Copilot & schema generation"}
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
             <div className="flex items-center justify-between text-xs">
@@ -193,22 +219,25 @@ export default function AdminEarningsPage() {
             </div>
             <div className="flex items-center justify-between text-xs">
               <span className="text-muted-foreground">Annual Gross</span>
-              <span className="font-mono font-bold">₹{(earnings.aiRevenue * 12).toLocaleString()}</span>
+              <span className="font-mono font-bold">{formatINR(earnings.aiRevenue * 12)}</span>
             </div>
           </CardContent>
         </Card>
 
-        {/* Free Tier Card */}
         <Card className="border-border bg-card/60 border-l-4 border-l-muted-foreground/40">
           <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <Badge variant="outline" className="text-muted-foreground font-mono text-[10px]">
                 ₹0 / Free
               </Badge>
               <span className="text-xs font-mono font-bold text-muted-foreground">₹0/mo</span>
             </div>
-            <CardTitle className="text-sm font-semibold pt-1">Free Starter Tier</CardTitle>
-            <CardDescription className="text-xs">3 free architecture creations & 5,000 tokens</CardDescription>
+            <CardTitle className="text-sm font-semibold pt-1">
+              {freePlan?.name ?? "Hobbyist Free"}
+            </CardTitle>
+            <CardDescription className="text-xs">
+              {formatQuota(freePlan?.projectQuota ?? 1)} · {(freePlan?.tokenQuota ?? 5000).toLocaleString("en-IN")} tokens
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
             <div className="flex items-center justify-between text-xs">
@@ -223,7 +252,7 @@ export default function AdminEarningsPage() {
         </Card>
       </div>
 
-      {/* Active Paid Subscribers Table */}
+      {/* Active Paid Subscribers */}
       <Card className="border-border bg-card/60">
         <CardHeader>
           <CardTitle className="text-sm font-semibold flex items-center gap-2">
@@ -231,7 +260,7 @@ export default function AdminEarningsPage() {
             <span>Active Paying Subscribers ({payingUsers.length})</span>
           </CardTitle>
           <CardDescription className="text-xs">
-            Customers with active Pro Architect or AI Unlimited subscriptions
+            Customers with unexpired paid subscriptions
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -241,37 +270,48 @@ export default function AdminEarningsPage() {
             </div>
           ) : (
             <div className="divide-y divide-border">
-              {payingUsers.map((u) => (
-                <div key={String(u._id)} className="py-3 flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-3">
-                    {u.imageUrl ? (
-                      <img src={u.imageUrl} alt={u.name} className="h-8 w-8 rounded-full border border-border" />
-                    ) : (
-                      <div className="h-8 w-8 rounded-full bg-emerald-500/10 text-emerald-400 flex items-center justify-center font-bold">
-                        {u.name.charAt(0) || "U"}
+              {payingUsers.map((u) => {
+                const isAi = u.activePlan === "ai";
+                const matchedPlan = isAi ? aiPlan : proPlan;
+                return (
+                  <div key={String(u._id)} className="py-3 flex items-center justify-between gap-3 text-xs">
+                    <div className="flex items-center gap-3 min-w-0">
+                      {u.imageUrl ? (
+                        <img
+                          src={u.imageUrl}
+                          alt={u.name}
+                          className="h-8 w-8 rounded-full border border-border object-cover shrink-0"
+                        />
+                      ) : (
+                        <div className="h-8 w-8 rounded-full bg-emerald-500/10 text-emerald-400 flex items-center justify-center font-bold shrink-0">
+                          {u.name.charAt(0) || "U"}
+                        </div>
+                      )}
+                      <div className="flex flex-col min-w-0">
+                        <span className="font-semibold text-foreground truncate">{u.name}</span>
+                        <span className="text-[11px] text-muted-foreground truncate">{u.email}</span>
                       </div>
-                    )}
-                    <div className="flex flex-col">
-                      <span className="font-semibold text-foreground">{u.name}</span>
-                      <span className="text-[11px] text-muted-foreground">{u.email}</span>
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <Badge
+                        variant="outline"
+                        className={`font-mono text-[10px] ${
+                          isAi
+                            ? "bg-primary/20 text-primary border-primary/30"
+                            : "bg-emerald-500/20 text-emerald-400 border-emerald-500/30"
+                        }`}
+                      >
+                        {matchedPlan
+                          ? `${matchedPlan.name} (${formatINR(matchedPlan.monthlyPrice)})`
+                          : u.planLabel}
+                      </Badge>
+                      <span className="font-mono text-[11px] text-muted-foreground hidden sm:inline">
+                        {u.schemaCount} projects
+                      </span>
                     </div>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <Badge
-                      className={`font-mono text-[10px] ${
-                        u.subscription === "ai"
-                          ? "bg-primary/20 text-primary border-primary/30"
-                          : "bg-emerald-500/20 text-emerald-400 border-emerald-500/30"
-                      }`}
-                    >
-                      {u.subscription === "ai" ? "AI Unlimited (₹3,999)" : "Pro (₹1,499)"}
-                    </Badge>
-                    <span className="font-mono text-[11px] text-muted-foreground hidden sm:inline">
-                      {u.schemaCount} architectures
-                    </span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </CardContent>
@@ -280,7 +320,7 @@ export default function AdminEarningsPage() {
       {/* Razorpay Transaction History */}
       <Card className="border-border bg-card/60">
         <CardHeader>
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <CardTitle className="text-sm font-semibold flex items-center gap-2">
               <Receipt className="h-4 w-4 text-amber-400" />
               <span>Razorpay Payment Transactions ({payments?.length || 0})</span>
@@ -315,19 +355,29 @@ export default function AdminEarningsPage() {
                 <tbody className="divide-y divide-border/40 font-mono">
                   {payments.map((p) => (
                     <tr key={String(p._id)}>
-                      <td className="py-2.5 px-3 text-muted-foreground">
-                        {new Date(p.createdAt).toLocaleDateString()}
+                      <td className="py-2.5 px-3 text-muted-foreground whitespace-nowrap">
+                        {dateFormat.format(p.createdAt)}
                       </td>
-                      <td className="py-2.5 px-3 text-foreground font-sans font-medium">{p.userEmail}</td>
-                      <td className="py-2.5 px-3 font-medium text-foreground">{p.planName}</td>
+                      <td className="py-2.5 px-3 text-foreground font-sans font-medium">
+                        {p.userEmail}
+                      </td>
+                      <td className="py-2.5 px-3 font-medium text-foreground">
+                        {p.planName}
+                      </td>
                       <td className="py-2.5 px-3 capitalize">{p.billingCycle}</td>
-                      <td className="py-2.5 px-3 text-amber-400 font-bold">
-                        ₹{p.amount.toLocaleString()}
+                      <td className="py-2.5 px-3 text-amber-400 font-bold whitespace-nowrap">
+                        {formatINR(p.amount)}
                       </td>
                       <td className="py-2.5 px-3">
                         <Badge
                           variant="outline"
-                          className="text-[10px] font-mono border-emerald-500/30 text-emerald-400 bg-emerald-500/10"
+                          className={`text-[10px] font-mono capitalize ${
+                            p.status === "success"
+                              ? "border-emerald-500/30 text-emerald-400 bg-emerald-500/10"
+                              : p.status === "failed"
+                                ? "border-rose-500/30 text-rose-400 bg-rose-500/10"
+                                : "border-amber-500/30 text-amber-400 bg-amber-500/10"
+                          }`}
                         >
                           {p.status}
                         </Badge>
