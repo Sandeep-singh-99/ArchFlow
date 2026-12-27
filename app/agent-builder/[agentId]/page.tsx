@@ -27,7 +27,7 @@ import FlowMiniMap from "../_components/FlowMiniMap";
 import { WorkflowContext } from "@/context/WorkflowContext";
 import { useParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Save, Loader, Layers, Plus, Sparkles } from "lucide-react";
+import { Save, Loader, Layers, Plus, Sparkles, Undo2, Redo2 } from "lucide-react";
 import { UserDetailContext } from "@/context/UserDetailContext";
 import { useAuth } from "@clerk/nextjs";
 import { getUserPlanCode, canAccessFeature, notifyFeatureLocked, FeatureKey } from "@/lib/planAccess";
@@ -37,6 +37,7 @@ import PlanUpgradeModal from "@/components/plans/PlanUpgradeModal";
 import { useProjectSync } from "@/hooks/useProjectSync";
 import { useCanvasLayout } from "@/hooks/useCanvasLayout";
 import { useCanvasSelection } from "@/hooks/useCanvasSelection";
+import { useCanvasHistory } from "@/hooks/useCanvasHistory";
 
 export default function AgentBuilder() {
   const {
@@ -111,6 +112,18 @@ export default function AgentBuilder() {
     fitView,
     saveNodeAndEdges,
   });
+
+  const { canUndo, canRedo, undo, redo } = useCanvasHistory(
+    addedNodes || [],
+    nodeEdges || [],
+    ({ nodes: nextNodes, edges: nextEdges }) => {
+      setNodes(nextNodes);
+      setAddedNodes(nextNodes);
+      setNodeEdges(nextEdges);
+      setSelectedNode(null);
+      debouncedAutoSave(nextNodes);
+    }
+  );
 
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-background">
@@ -246,9 +259,35 @@ export default function AgentBuilder() {
             </Panel>
           )}
 
-          {/* Bottom Center: Save & AI Auto-Connect Actions */}
+          {/* Bottom Center: Undo/Redo, Save & AI Auto-Connect Actions */}
           <Panel position="bottom-center">
             <div className="flex items-end gap-2">
+              <div className="flex items-center rounded-lg border border-border bg-zinc-900 p-0.5 shadow-md">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={undo}
+                  disabled={!canUndo}
+                  title="Undo (Ctrl+Z)"
+                  aria-label="Undo"
+                  className="h-8 w-8 text-zinc-200 hover:bg-zinc-800 hover:text-white disabled:opacity-40 cursor-pointer"
+                >
+                  <Undo2 className="h-4 w-4" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={redo}
+                  disabled={!canRedo}
+                  title="Redo (Ctrl+Y)"
+                  aria-label="Redo"
+                  className="h-8 w-8 text-zinc-200 hover:bg-zinc-800 hover:text-white disabled:opacity-40 cursor-pointer"
+                >
+                  <Redo2 className="h-4 w-4" />
+                </Button>
+              </div>
               <Button
                 onClick={() => void saveNodeAndEdges(undefined, undefined, true)}
                 disabled={isSaving}

@@ -100,3 +100,41 @@ export const RestoreSchemaSnapshot = mutation({
     };
   },
 });
+
+export const GetSchemaSnapshot = query({
+  args: {
+    agentTableId: v.id("AgentTable"),
+    snapshotId: v.id("SchemaSnapshots"),
+  },
+  handler: async (ctx, args) => {
+    await requireProjectOwner(ctx, args.agentTableId);
+    const snapshot = await ctx.db.get(args.snapshotId);
+    if (!snapshot || snapshot.agentId !== args.agentTableId) {
+      return null;
+    }
+    return {
+      _id: snapshot._id,
+      version: snapshot.version,
+      label: snapshot.label,
+      createdAt: snapshot.createdAt,
+      nodes: snapshot.nodes ?? [],
+      edges: snapshot.edges ?? [],
+    };
+  },
+});
+
+export const DeleteSchemaSnapshot = mutation({
+  args: {
+    agentTableId: v.id("AgentTable"),
+    snapshotId: v.id("SchemaSnapshots"),
+  },
+  handler: async (ctx, args) => {
+    await requireProjectOwner(ctx, args.agentTableId);
+    const snapshot = await ctx.db.get(args.snapshotId);
+    if (!snapshot || snapshot.agentId !== args.agentTableId) {
+      throw new Error("Schema snapshot not found for this project.");
+    }
+    await ctx.db.delete(args.snapshotId);
+    return { success: true };
+  },
+});

@@ -596,22 +596,13 @@ export function parseMermaidToReactFlow(
     let targetColName: string | undefined = undefined;
 
     if (srcNode && tgtNode) {
-      const srcH = resolveNodeFieldHandle(
-        srcNode,
-        undefined,
-        "parent",
-        (isHorizontal ? "right" : "bottom") as any,
-        tgtNode
-      );
-      const tgtH = resolveNodeFieldHandle(
-        tgtNode,
-        undefined,
-        "child",
-        (isHorizontal ? "left" : "top") as any,
-        srcNode
-      );
-      sourceHandle = srcH.handleId;
-      targetHandle = tgtH.handleId;
+      const srcH = resolveNodeFieldHandle(srcNode, undefined, "parent", "right", tgtNode);
+      const tgtH = resolveNodeFieldHandle(tgtNode, undefined, "child", "left", srcNode);
+      // Row-level handles only exist on left/right sides; TB/TD uses node-level bottom/top handles.
+      if (isHorizontal) {
+        sourceHandle = srcH.handleId;
+        targetHandle = tgtH.handleId;
+      }
       sourceColName = srcH.colName;
       targetColName = tgtH.colName;
     }

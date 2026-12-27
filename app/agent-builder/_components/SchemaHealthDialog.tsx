@@ -16,7 +16,11 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
-export default function SchemaHealthDialog() {
+interface Props {
+  isNoSql?: boolean;
+}
+
+export default function SchemaHealthDialog({ isNoSql = false }: Props) {
   const { addedNodes, setAddedNodes, nodeEdges, setSelectedNode } =
     useContext(WorkflowContext);
   const { getNode, setCenter, getZoom } = useReactFlow();
@@ -98,7 +102,9 @@ export default function SchemaHealthDialog() {
             )}
           </DialogTitle>
           <DialogDescription className="text-xs">
-            Live checks for missing PKs, broken edge handles, duplicate names, and unindexed foreign keys. Click any issue to jump to it.
+            {isNoSql
+              ? "Live checks for broken references, duplicate collection names, and duplicate fields. Click any issue to jump to it."
+              : "Live checks for missing PKs, broken edge handles, duplicate names, and unindexed foreign keys. Click any issue to jump to it."}
           </DialogDescription>
         </DialogHeader>
 
@@ -107,7 +113,11 @@ export default function SchemaHealthDialog() {
             <div className="py-8 flex flex-col items-center justify-center gap-2 text-center text-muted-foreground">
               <CheckCircle2 className="h-8 w-8 text-emerald-400" />
               <p className="text-sm font-medium text-foreground">No schema issues found</p>
-              <p className="text-xs">All tables, keys, and relationships look healthy.</p>
+              <p className="text-xs">
+                {isNoSql
+                  ? "All collections, fields, and references look healthy."
+                  : "All tables, keys, and relationships look healthy."}
+              </p>
             </div>
           ) : (
             issues.map((issue) => {

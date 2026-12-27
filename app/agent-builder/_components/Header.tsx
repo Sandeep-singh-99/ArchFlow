@@ -53,6 +53,16 @@ const SchemaHealthDialog = dynamic(() => import("./SchemaHealthDialog"), {
   loading: () => <div className="h-8 w-20 rounded-md bg-muted/30 animate-pulse" />,
 });
 
+const SchemaDiffDialog = dynamic(() => import("./SchemaDiffDialog"), {
+  ssr: false,
+  loading: () => <div className="h-8 w-16 rounded-md bg-muted/30 animate-pulse" />,
+});
+
+const SqlPrismaImportDialog = dynamic(() => import("./SqlPrismaImportDialog"), {
+  ssr: false,
+  loading: () => <div className="h-8 w-24 rounded-md bg-muted/30 animate-pulse" />,
+});
+
 type Props = {
   agentDetail: Agent | undefined;
 };
@@ -112,8 +122,10 @@ export default function Header({ agentDetail }: Props) {
       </div>
 
       <div className="flex items-center gap-2 sm:gap-2.5">
-        {/* 0. Live Schema Health Linter (All tiers) */}
-        <SchemaHealthDialog />
+        {/* 0. Schema Health (SQL & NoSQL), Diff & SQL/Prisma Import (SQL only) */}
+        <SchemaHealthDialog isNoSql={isNoSql} />
+        {!isNoSql && <SchemaDiffDialog agentDetail={agentDetail} />}
+        {!isNoSql && <SqlPrismaImportDialog />}
 
         {/* 1. Share Preview Link & Live Analytics */}
         <ShareProjectDialog
