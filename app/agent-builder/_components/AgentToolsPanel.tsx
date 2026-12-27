@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useContext, useState } from "react";
+import { useReactFlow, type Node } from "@xyflow/react";
 import { WorkflowContext } from "@/context/WorkflowContext";
 import {
   Table,
@@ -54,7 +55,8 @@ import { getUserPlanCode, canAccessFeature, notifyFeatureLocked } from "@/lib/pl
 import PlanUpgradeModal from "@/components/plans/PlanUpgradeModal";
 
 export default function AgentToolsPanel() {
-  const { setAddedNodes, setNodeEdges } = useContext(WorkflowContext);
+  const { setAddedNodes, setSelectedNode } = useContext(WorkflowContext);
+  const { screenToFlowPosition, getNodes, setCenter, getZoom } = useReactFlow();
   const [open, setOpen] = useState(false);
   const { userDetails } = useContext(UserDetailContext);
   const { has } = useAuth();
@@ -62,16 +64,68 @@ export default function AgentToolsPanel() {
   const isAllowedDomain = canAccessFeature("domain_grouping", userPlan);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
 
-  const getOffset = () => Math.floor(Math.random() * 60) - 30;
+  const placeNode = (node: Omit<Node, "position">, prepend = false) => {
+    const nodeW = typeof node.style?.width === "number" ? node.style.width : 280;
+    const nodeH = typeof node.style?.height === "number" ? node.style.height : 180;
+    const center = screenToFlowPosition({
+      x: window.innerWidth / 2,
+      y: window.innerHeight / 2,
+    });
+    const startX = Math.round(center.x - nodeW / 2);
+    const startY = Math.round(center.y - nodeH / 2);
+    const existing = getNodes();
+    const gap = 28;
+    const isFree = (x: number, y: number) =>
+      !existing.some((n) => {
+        const w = n.measured?.width ?? (typeof n.style?.width === "number" ? n.style.width : 280);
+        const h = n.measured?.height ?? (typeof n.style?.height === "number" ? n.style.height : 180);
+        return (
+          x < n.position.x + w + gap &&
+          x + nodeW + gap > n.position.x &&
+          y < n.position.y + h + gap &&
+          y + nodeH + gap > n.position.y
+        );
+      });
+
+    let x = startX;
+    let y = startY;
+    const moved = !isFree(x, y);
+    if (moved) {
+      const stepX = nodeW + 40;
+      const stepY = nodeH + 40;
+      outer: for (let ring = 1; ring <= 8; ring++) {
+        for (let dy = -ring; dy <= ring; dy++) {
+          for (let dx = -ring; dx <= ring; dx++) {
+            if (Math.abs(dx) !== ring && Math.abs(dy) !== ring) continue;
+            const cx = startX + dx * stepX;
+            const cy = startY + dy * stepY;
+            if (isFree(cx, cy)) {
+              x = cx;
+              y = cy;
+              break outer;
+            }
+          }
+        }
+      }
+    }
+
+    const created: Node = { ...node, position: { x, y }, selected: true };
+    setAddedNodes((prev: Node[]) => {
+      const unselected = (prev || []).map((n) => (n.selected ? { ...n, selected: false } : n));
+      return prepend ? [created, ...unselected] : [...unselected, created];
+    });
+    setSelectedNode(created);
+    if (moved) {
+      void setCenter(x + nodeW / 2, y + nodeH / 2, { zoom: getZoom(), duration: 300 });
+    }
+    setOpen(false);
+  };
 
   // SQL Nodes
   const addTableNode = () => {
-    const offset = getOffset();
-    const id = `table-${Date.now()}`;
-    const newNode = {
-      id,
+    placeNode({
+      id: `table-${Date.now()}`,
       type: "SqlTableNode",
-      position: { x: 260 + offset, y: 140 + offset },
       data: {
         label: "users",
         name: "users",
@@ -84,18 +138,13 @@ export default function AgentToolsPanel() {
         ],
         comment: "User accounts table",
       },
-    };
-    setAddedNodes((prev: any) => [...(prev || []), newNode]);
-    setOpen(false);
+    });
   };
 
   const addViewNode = () => {
-    const offset = getOffset();
-    const id = `view-${Date.now()}`;
-    const newNode = {
-      id,
+    placeNode({
+      id: `view-${Date.now()}`,
       type: "SqlViewNode",
-      position: { x: 300 + offset, y: 160 + offset },
       data: {
         label: "v_active_users",
         name: "v_active_users",
@@ -104,18 +153,13 @@ export default function AgentToolsPanel() {
         query: "SELECT u.id, u.email, count(o.id) AS orders_count\nFROM users u\nLEFT JOIN orders o ON u.id = o.user_id\nGROUP BY u.id, u.email;",
         columns: ["id", "email", "orders_count"],
       },
-    };
-    setAddedNodes((prev: any) => [...(prev || []), newNode]);
-    setOpen(false);
+    });
   };
 
   const addIndexNode = () => {
-    const offset = getOffset();
-    const id = `index-${Date.now()}`;
-    const newNode = {
-      id,
+    placeNode({
+      id: `index-${Date.now()}`,
       type: "SqlIndexNode",
-      position: { x: 320 + offset, y: 180 + offset },
       data: {
         label: "idx_users_email",
         name: "idx_users_email",
@@ -124,18 +168,13 @@ export default function AgentToolsPanel() {
         columns: ["email ASC"],
         isUnique: true,
       },
-    };
-    setAddedNodes((prev: any) => [...(prev || []), newNode]);
-    setOpen(false);
+    });
   };
 
   const addFunctionNode = () => {
-    const offset = getOffset();
-    const id = `func-${Date.now()}`;
-    const newNode = {
-      id,
+    placeNode({
+      id: `func-${Date.now()}`,
       type: "SqlFunctionNode",
-      position: { x: 340 + offset, y: 200 + offset },
       data: {
         label: "fn_calculate_discount",
         name: "fn_calculate_discount",
@@ -146,18 +185,13 @@ export default function AgentToolsPanel() {
           { name: "p_total", type: "NUMERIC" },
         ],
       },
-    };
-    setAddedNodes((prev: any) => [...(prev || []), newNode]);
-    setOpen(false);
+    });
   };
 
   const addTriggerNode = () => {
-    const offset = getOffset();
-    const id = `trg-${Date.now()}`;
-    const newNode = {
-      id,
+    placeNode({
+      id: `trg-${Date.now()}`,
       type: "SqlTriggerNode",
-      position: { x: 360 + offset, y: 220 + offset },
       data: {
         label: "trg_update_timestamp",
         name: "trg_update_timestamp",
@@ -166,36 +200,26 @@ export default function AgentToolsPanel() {
         events: ["UPDATE"],
         functionName: "set_updated_at()",
       },
-    };
-    setAddedNodes((prev: any) => [...(prev || []), newNode]);
-    setOpen(false);
+    });
   };
 
   const addEnumNode = () => {
-    const offset = getOffset();
-    const id = `enum-${Date.now()}`;
-    const newNode = {
-      id,
+    placeNode({
+      id: `enum-${Date.now()}`,
       type: "SqlEnumNode",
-      position: { x: 280 + offset, y: 170 + offset },
       data: {
         label: "order_status",
         name: "order_status",
         values: ["pending", "processing", "shipped", "delivered", "cancelled"],
       },
-    };
-    setAddedNodes((prev: any) => [...(prev || []), newNode]);
-    setOpen(false);
+    });
   };
 
   // NoSQL Nodes
   const addCollectionNode = () => {
-    const offset = getOffset();
-    const id = `collection-${Date.now()}`;
-    const newNode = {
-      id,
+    placeNode({
+      id: `collection-${Date.now()}`,
       type: "NosqlCollectionNode",
-      position: { x: 260 + offset, y: 140 + offset },
       data: {
         label: "customers",
         name: "customers",
@@ -209,18 +233,13 @@ export default function AgentToolsPanel() {
           { name: "createdAt", type: "Date", required: true },
         ],
       },
-    };
-    setAddedNodes((prev: any) => [...(prev || []), newNode]);
-    setOpen(false);
+    });
   };
 
   const addDocumentNode = () => {
-    const offset = getOffset();
-    const id = `doc-${Date.now()}`;
-    const newNode = {
-      id,
+    placeNode({
+      id: `doc-${Date.now()}`,
       type: "NosqlDocumentNode",
-      position: { x: 280 + offset, y: 160 + offset },
       data: {
         label: "UserProfileDoc",
         name: "UserProfileDoc",
@@ -233,18 +252,13 @@ export default function AgentToolsPanel() {
           { key: "tags", val: "['vip', 'early_adopter']" },
         ],
       },
-    };
-    setAddedNodes((prev: any) => [...(prev || []), newNode]);
-    setOpen(false);
+    });
   };
 
   const addNosqlIndexNode = () => {
-    const offset = getOffset();
-    const id = `nosql-idx-${Date.now()}`;
-    const newNode = {
-      id,
+    placeNode({
+      id: `nosql-idx-${Date.now()}`,
       type: "NosqlIndexNode",
-      position: { x: 300 + offset, y: 180 + offset },
       data: {
         label: "idx_cust_email_unique",
         name: "idx_cust_email_unique",
@@ -255,18 +269,13 @@ export default function AgentToolsPanel() {
         isSparse: false,
         ttlSeconds: undefined,
       },
-    };
-    setAddedNodes((prev: any) => [...(prev || []), newNode]);
-    setOpen(false);
+    });
   };
 
   const addReferenceNode = () => {
-    const offset = getOffset();
-    const id = `ref-${Date.now()}`;
-    const newNode = {
-      id,
+    placeNode({
+      id: `ref-${Date.now()}`,
       type: "NosqlReferenceNode",
-      position: { x: 270 + offset, y: 150 + offset },
       data: {
         label: "Cust_Order_Rel",
         name: "Cust_Order_Rel",
@@ -276,18 +285,13 @@ export default function AgentToolsPanel() {
         refField: "customer_id",
         targetField: "_id",
       },
-    };
-    setAddedNodes((prev: any) => [...(prev || []), newNode]);
-    setOpen(false);
+    });
   };
 
   const addEmbeddedNode = () => {
-    const offset = getOffset();
-    const id = `embed-${Date.now()}`;
-    const newNode = {
-      id,
+    placeNode({
+      id: `embed-${Date.now()}`,
       type: "NosqlEmbeddedNode",
-      position: { x: 290 + offset, y: 190 + offset },
       data: {
         label: "ShippingAddress",
         name: "ShippingAddress",
@@ -300,18 +304,13 @@ export default function AgentToolsPanel() {
           { name: "country", type: "String" },
         ],
       },
-    };
-    setAddedNodes((prev: any) => [...(prev || []), newNode]);
-    setOpen(false);
+    });
   };
 
   const addValidationNode = () => {
-    const offset = getOffset();
-    const id = `validator-${Date.now()}`;
-    const newNode = {
-      id,
+    placeNode({
+      id: `validator-${Date.now()}`,
       type: "NosqlValidationNode",
-      position: { x: 310 + offset, y: 210 + offset },
       data: {
         label: "CustomerValidator",
         name: "CustomerValidator",
@@ -321,9 +320,7 @@ export default function AgentToolsPanel() {
         requiredFields: ["_id", "name", "email"],
         rulesSummary: "email matches standard RFC regex, status in ['active', 'inactive']",
       },
-    };
-    setAddedNodes((prev: any) => [...(prev || []), newNode]);
-    setOpen(false);
+    });
   };
 
 
@@ -335,57 +332,47 @@ export default function AgentToolsPanel() {
       setShowUpgradeModal(true);
       return;
     }
-    const offset = getOffset();
-    const id = `domain-${Date.now()}`;
     const name = preset?.name || "Custom Domain";
     const theme = preset?.theme || "indigo";
     const description = preset?.description || "Domain subgraph boundary container";
     const icon = preset?.icon || "Layers";
 
-    const newNode = {
-      id,
-      type: "DomainGroupNode",
-      position: { x: 200 + offset, y: 100 + offset },
-      style: { width: 560, height: 380 },
-      data: {
-        label: name,
-        name: name,
-        description,
-        colorTheme: theme,
-        icon,
-        isDomainGroup: true,
-      },
-    };
     // Group container nodes MUST be placed at start of array in React Flow
-    setAddedNodes((prev: any) => [newNode, ...(prev || [])]);
-    setOpen(false);
+    placeNode(
+      {
+        id: `domain-${Date.now()}`,
+        type: "DomainGroupNode",
+        style: { width: 560, height: 380 },
+        data: {
+          label: name,
+          name: name,
+          description,
+          colorTheme: theme,
+          icon,
+          isDomainGroup: true,
+        },
+      },
+      true
+    );
   };
 
   // Shared Nodes
   const addNoteNode = () => {
-    const offset = getOffset();
-    const id = `note-${Date.now()}`;
-    const newNode = {
-      id,
+    placeNode({
+      id: `note-${Date.now()}`,
       type: "DbNoteNode",
-      position: { x: 240 + offset, y: 120 + offset },
       data: {
         label: "Architecture Note",
         text: "Database Note:\n• Primary cluster runs on Aurora PostgreSQL / MongoDB 7.\n• Foreign keys use CASCADE on delete for audit trails.",
         color: "yellow",
       },
-    };
-    setAddedNodes((prev: any) => [...(prev || []), newNode]);
-    setOpen(false);
+    });
   };
 
   const addSchemaNode = () => {
-    const offset = getOffset();
-    const id = `schema-${Date.now()}`;
-    const newNode = {
-      id,
+    placeNode({
+      id: `schema-${Date.now()}`,
       type: "DbSchemaNode",
-      position: { x: 220 + offset, y: 100 + offset },
       data: {
         label: "ecommerce_db",
         name: "ecommerce_db",
@@ -393,18 +380,13 @@ export default function AgentToolsPanel() {
         charset: "UTF-8",
         collation: "en_US.UTF-8",
       },
-    };
-    setAddedNodes((prev: any) => [...(prev || []), newNode]);
-    setOpen(false);
+    });
   };
 
   const addTextNode = () => {
-    const offset = getOffset();
-    const id = `text-${Date.now()}`;
-    const newNode = {
-      id,
+    placeNode({
+      id: `text-${Date.now()}`,
       type: "TextNode",
-      position: { x: 260 + offset, y: 140 + offset },
       data: {
         label: "Text Annotation",
         text: "Database Architecture Notes & Annotations",
@@ -412,9 +394,7 @@ export default function AgentToolsPanel() {
         color: "default",
         hasBackground: false,
       },
-    };
-    setAddedNodes((prev: any) => [...(prev || []), newNode]);
-    setOpen(false);
+    });
   };
 
   const getPresetIcon = (iconName: string) => {
