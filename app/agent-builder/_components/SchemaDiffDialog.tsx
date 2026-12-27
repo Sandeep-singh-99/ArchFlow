@@ -22,9 +22,10 @@ import {
 
 interface Props {
   agentDetail?: Agent;
+  onVersionChange?: (version: number) => void;
 }
 
-export default function SchemaDiffDialog({ agentDetail }: Props) {
+export default function SchemaDiffDialog({ agentDetail, onVersionChange }: Props) {
   const { addedNodes, nodeEdges } = useContext(WorkflowContext);
   const [open, setOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string>("");
@@ -65,6 +66,7 @@ export default function SchemaDiffDialog({ agentDetail }: Props) {
         nodes: addedNodes || [],
         edges: nodeEdges || [],
       });
+      onVersionChange?.(res.version);
       setSelectedId(String(res.snapshotId));
       toast.success(`Saved snapshot v${res.version}`);
     } catch (err) {

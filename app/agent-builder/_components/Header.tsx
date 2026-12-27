@@ -65,9 +65,10 @@ const SqlPrismaImportDialog = dynamic(() => import("./SqlPrismaImportDialog"), {
 
 type Props = {
   agentDetail: Agent | undefined;
+  onVersionChange?: (version: number) => void;
 };
 
-export default function Header({ agentDetail }: Props) {
+export default function Header({ agentDetail, onVersionChange }: Props) {
   const { toObject } = useReactFlow();
   const [published, setPublished] = useState(agentDetail?.published);
 
@@ -124,7 +125,7 @@ export default function Header({ agentDetail }: Props) {
       <div className="flex items-center gap-2 sm:gap-2.5">
         {/* 0. Schema Health (SQL & NoSQL), Diff & SQL/Prisma Import (SQL only) */}
         <SchemaHealthDialog isNoSql={isNoSql} />
-        {!isNoSql && <SchemaDiffDialog agentDetail={agentDetail} />}
+        {!isNoSql && <SchemaDiffDialog agentDetail={agentDetail} onVersionChange={onVersionChange} />}
         {!isNoSql && <SqlPrismaImportDialog />}
 
         {/* 1. Share Preview Link & Live Analytics */}
@@ -145,7 +146,7 @@ export default function Header({ agentDetail }: Props) {
         <CascadeSimulatorDialog agentDetail={agentDetail} />
 
         {/* 5. Mermaid Import & Export Dialogs (Pro & AI tier) */}
-        <MermaidImportDialog agentDetail={agentDetail} />
+        <MermaidImportDialog agentDetail={agentDetail} onVersionChange={onVersionChange} />
         <MermaidExportDialog agentDetail={agentDetail} />
       </div>
     </div>

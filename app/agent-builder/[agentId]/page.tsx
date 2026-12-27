@@ -26,8 +26,9 @@ import FlowControls, { BackgroundVariantType } from "../_components/FlowControls
 import FlowMiniMap from "../_components/FlowMiniMap";
 import { WorkflowContext } from "@/context/WorkflowContext";
 import { useParams } from "next/navigation";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { Save, Loader, Layers, Plus, Sparkles, Undo2, Redo2 } from "lucide-react";
+import { Save, Loader, Layers, Plus, Sparkles, Undo2, Redo2, ArrowLeft } from "lucide-react";
 import { UserDetailContext } from "@/context/UserDetailContext";
 import { useAuth } from "@clerk/nextjs";
 import { getUserPlanCode, canAccessFeature, notifyFeatureLocked, FeatureKey } from "@/lib/planAccess";
@@ -70,7 +71,7 @@ export default function AgentBuilder() {
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [upgradeFeature, setUpgradeFeature] = useState<FeatureKey>("domain_grouping");
 
-  const { agentDetail, isSaving, saveNodeAndEdges, debouncedAutoSave } = useProjectSync({
+  const { agentDetail, notFound, isSaving, syncVersion, saveNodeAndEdges, debouncedAutoSave } = useProjectSync({
     agentId: agentId as string,
     getNodes,
     getEdges,
@@ -125,9 +126,28 @@ export default function AgentBuilder() {
     }
   );
 
+  if (notFound) {
+    return (
+      <div className="h-screen w-screen flex flex-col items-center justify-center bg-background px-4 text-center gap-4">
+        <div className="space-y-1.5 max-w-sm">
+          <h1 className="text-lg font-bold text-foreground">Project not found</h1>
+          <p className="text-xs text-muted-foreground">
+            This project may have been deleted or you don&apos;t have access to it.
+          </p>
+        </div>
+        <Button asChild variant="outline" size="sm" className="gap-1.5">
+          <Link href="/dashboard">
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Back to Dashboard</span>
+          </Link>
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-background">
-      <Header key={agentDetail?._id} agentDetail={agentDetail} />
+      <Header key={agentDetail?._id} agentDetail={agentDetail} onVersionChange={syncVersion} />
       <div className="flex-1 w-full relative" onClick={handleCanvasWrapperClick}>
         <ReactFlow
           onlyRenderVisibleElements={true}

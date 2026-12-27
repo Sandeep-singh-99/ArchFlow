@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { WorkflowContext } from "@/context/WorkflowContext";
 import { parseMermaidToReactFlow } from "@/lib/mermaidParser";
+import { getSchemaType } from "@/lib/schemaClassifier";
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { useReactFlow, Node, Edge } from "@xyflow/react";
@@ -36,6 +37,7 @@ interface MermaidImportDialogProps {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   trigger?: React.ReactNode;
+  onVersionChange?: (version: number) => void;
 }
 
 export default function MermaidImportDialog({
@@ -43,6 +45,7 @@ export default function MermaidImportDialog({
   open: controlledOpen,
   onOpenChange: setControlledOpen,
   trigger,
+  onVersionChange,
 }: MermaidImportDialogProps) {
   const [internalOpen, setInternalOpen] = useState(false);
   const isControlled = controlledOpen !== undefined;
@@ -76,15 +79,17 @@ export default function MermaidImportDialog({
     }
   };
 
+  const schemaType = getSchemaType(agentDetail);
+
   // Live parse preview stats with chosen layout direction
   const previewStats = useMemo(() => {
     try {
       if (!mermaidText.trim()) return null;
-      return parseMermaidToReactFlow(mermaidText, { direction });
+      return parseMermaidToReactFlow(mermaidText, { direction, schemaType });
     } catch {
       return null;
     }
-  }, [mermaidText, direction]);
+  }, [mermaidText, direction, schemaType]);
 
   const handleGenerate = async () => {
     if (!mermaidText.trim()) {
@@ -94,7 +99,7 @@ export default function MermaidImportDialog({
 
     try {
       setIsGenerating(true);
-      const parsed = parseMermaidToReactFlow(mermaidText, { direction });
+      const parsed = parseMermaidToReactFlow(mermaidText, { direction, schemaType });
 
       if (parsed.nodeCount === 0) {
         toast.error("Could not parse any nodes. Check your Mermaid syntax (e.g., erDiagram or A --> B)");
@@ -141,11 +146,14 @@ export default function MermaidImportDialog({
 
       // 2. Persist to Convex DB if agentDetail is present
       if (agentDetail?._id) {
-        await updateAgentDetail({
+        const res = await updateAgentDetail({
           id: agentDetail._id,
           nodes: finalNodes,
           edges: finalEdges,
         });
+        if (res && typeof res.version === "number") {
+          onVersionChange?.(res.version);
+        }
       }
 
       toast.success(

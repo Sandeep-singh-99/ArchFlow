@@ -30,7 +30,9 @@ export function useProjectSync({
   const updateAgentDetail = useMutation(api.agent.UpdateAgentDetail);
 
   const [agentDetail, setAgentDetail] = useState<Agent>();
+  const [notFoundId, setNotFoundId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const notFound = notFoundId === agentId;
 
   const autoSaveTimerRef = useRef<NodeJS.Timeout | null>(null);
   const saveSequenceRef = useRef(0);
@@ -44,18 +46,31 @@ export function useProjectSync({
       .query(api.agent.GetAgentById, { agentId })
       .then((results) => {
         if (cancelled) return;
-        const loaded = (results || undefined) as Agent | undefined;
+        if (!results) {
+          setAgentDetail(undefined);
+          setAddedNodes([]);
+          setNodeEdges([]);
+          setNotFoundId(agentId);
+          return;
+        }
+        const loaded = results as Agent;
+        setNotFoundId(null);
         setAgentDetail(loaded);
-        serverVersionRef.current = loaded?.version;
+        serverVersionRef.current = loaded.version;
       })
       .catch((err) => {
+        if (cancelled) return;
         console.error("Failed to load project:", err);
+        setAgentDetail(undefined);
+        setAddedNodes([]);
+        setNodeEdges([]);
+        setNotFoundId(agentId);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [agentId, convex, setSelectedNode]);
+  }, [agentId, convex, setSelectedNode, setAddedNodes, setNodeEdges]);
 
   useEffect(() => {
     if (!agentDetail) return;
@@ -138,9 +153,15 @@ export function useProjectSync({
     };
   }, []);
 
+  const syncVersion = useCallback((version: number) => {
+    serverVersionRef.current = version;
+  }, []);
+
   return {
     agentDetail,
+    notFound,
     isSaving,
+    syncVersion,
     saveNodeAndEdges,
     debouncedAutoSave,
   };

@@ -22,8 +22,20 @@ export interface ParsedMermaidResult {
 
 export interface ParseMermaidOptions {
   direction?: "LR" | "TD" | "TB";
+  schemaType?: "sql" | "nosql";
   nodeSep?: number;
   rankSep?: number;
+}
+
+function mapErTypeToNosql(rawType: string): string {
+  const t = (rawType || "").toLowerCase();
+  if (t.includes("objectid") || t.includes("uuid") || t.includes("oid")) return "ObjectId";
+  if (t.includes("int") || t.includes("float") || t.includes("double") || t.includes("decimal") || t.includes("num")) return "Number";
+  if (t.includes("bool")) return "Boolean";
+  if (t.includes("date") || t.includes("time")) return "Date";
+  if (t.includes("array") || t.endsWith("[]")) return "Array";
+  if (t.includes("object") || t.includes("json")) return "Object";
+  return "String";
 }
 
 export function parseMermaidToReactFlow(
@@ -506,24 +518,27 @@ export function parseMermaidToReactFlow(
     });
   });
 
+  const isNosql = options?.schemaType === "nosql";
+
   // Convert parsed nodes
   nodeMap.forEach((info) => {
-    let nodeType = "SqlTableNode";
+    let nodeType = isNosql ? "NosqlCollectionNode" : "SqlTableNode";
     const textLower = (info.label + " " + info.id).toLowerCase();
 
-    if (info.rawShape === "diamond") {
-      nodeType = "SqlTriggerNode";
-    } else if (info.rawShape === "pill" || textLower.includes("view")) {
-      nodeType = "SqlViewNode";
-    } else if (info.rawShape === "cylinder" || isErDiagram || textLower.includes("table") || textLower.includes("users") || textLower.includes("orders")) {
-      nodeType = "SqlTableNode";
+    if (!isNosql) {
+      if (info.rawShape === "diamond") {
+        nodeType = "SqlTriggerNode";
+      } else if (info.rawShape === "pill" || textLower.includes("view")) {
+        nodeType = "SqlViewNode";
+      } else if (info.rawShape === "cylinder" || isErDiagram || textLower.includes("table") || textLower.includes("users") || textLower.includes("orders")) {
+        nodeType = "SqlTableNode";
+      }
     }
 
-    const dataPayload: any = {
+    const dataPayload: Record<string, unknown> = {
       label: info.label,
       name: info.id.toLowerCase(),
-      database: "public",
-      columns: [],
+      database: isNosql ? "store_db" : "public",
     };
 
     if (info.subgraphId) {
@@ -531,8 +546,36 @@ export function parseMermaidToReactFlow(
       dataPayload.domainName = info.subgraphTitle;
     }
 
-    // Structured columns
-    if (isErDiagram) {
+    if (isNosql) {
+      const erFields = isErDiagram ? erEntityFields.get(info.id) || [] : [];
+      dataPayload.shardKey = '{ _id: "hashed" }';
+      if (erFields.length > 0) {
+        dataPayload.fields = erFields.map((f) => ({
+          name: f.name,
+          type: mapErTypeToNosql(f.type),
+          required: f.isPk || f.isUnique,
+          isPk: f.isPk || undefined,
+          isFk: f.isFk || undefined,
+          isUnique: f.isUnique || undefined,
+          comment: f.comment || undefined,
+        }));
+      } else if (info.columns && info.columns.length > 0) {
+        dataPayload.fields = info.columns.map((c: { name: string; type: string; isPk?: boolean; isFk?: boolean; isUnique?: boolean }) => ({
+          name: c.name,
+          type: mapErTypeToNosql(c.type),
+          required: Boolean(c.isPk || c.isUnique),
+          isPk: c.isPk || undefined,
+          isFk: c.isFk || undefined,
+          isUnique: c.isUnique || undefined,
+        }));
+      } else {
+        dataPayload.fields = [
+          { name: "_id", type: "ObjectId", required: true, isPk: true },
+          { name: "name", type: "String", required: false },
+          { name: "createdAt", type: "Date", required: true },
+        ];
+      }
+    } else if (isErDiagram) {
       const fields = erEntityFields.get(info.id) || [];
       if (fields.length > 0) {
         dataPayload.columns = fields.map((f, i) => ({
