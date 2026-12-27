@@ -48,6 +48,11 @@ const ShareProjectDialog = dynamic(() => import("./ShareProjectDialog"), {
   loading: () => <div className="h-8 w-20 rounded-md bg-muted/30 animate-pulse" />,
 });
 
+const SchemaHealthDialog = dynamic(() => import("./SchemaHealthDialog"), {
+  ssr: false,
+  loading: () => <div className="h-8 w-20 rounded-md bg-muted/30 animate-pulse" />,
+});
+
 type Props = {
   agentDetail: Agent | undefined;
 };
@@ -107,6 +112,9 @@ export default function Header({ agentDetail }: Props) {
       </div>
 
       <div className="flex items-center gap-2 sm:gap-2.5">
+        {/* 0. Live Schema Health Linter (All tiers) */}
+        <SchemaHealthDialog />
+
         {/* 1. Share Preview Link & Live Analytics */}
         <ShareProjectDialog
           agentDetail={agentDetail}
