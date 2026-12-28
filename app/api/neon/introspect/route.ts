@@ -11,7 +11,16 @@ import {
   type IntrospectedForeignKey,
   type IntrospectedTable,
 } from "@/lib/neonIntrospect";
-import { checkRateLimit } from "@/lib/rateLimit";
+import {
+  checkByteSize,
+  checkRateLimitAsync,
+  readJsonWithLimit,
+  withTimeout,
+} from "@/lib/rateLimit";
+
+const MAX_REQUEST_BYTES = 16 * 1024;
+const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+const ROUTE_TIMEOUT_MS = 12_000;
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -159,7 +168,7 @@ export async function POST(req: Request) {
   }
   const { userId } = access;
 
-  const rate = checkRateLimit(`neon-introspect:${userId}`, 15, 60_000);
+  const rate = await checkRateLimitAsync(`neon-introspect:${userId}`, 15, 60_000);
   if (!rate.allowed) {
     return jsonError(
       "Too many schema fetch requests. Please wait a moment.",
@@ -168,14 +177,12 @@ export async function POST(req: Request) {
     );
   }
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return jsonError("Invalid JSON request body.", 400);
+  const bodyResult = await readJsonWithLimit(req, MAX_REQUEST_BYTES);
+  if (!bodyResult.ok) {
+    return jsonError(bodyResult.error, bodyResult.status);
   }
 
-  const parsed = RequestSchema.safeParse(body);
+  const parsed = RequestSchema.safeParse(bodyResult.data);
   if (!parsed.success) {
     return jsonError(parsed.error.issues[0]?.message || "Invalid request payload.", 400);
   }
@@ -196,13 +203,17 @@ export async function POST(req: Request) {
     const fetchOptions = { fetchOptions: { signal: AbortSignal.timeout(8000) } };
 
     // shortcut: Neon HTTP driver executes metadata reads statelessly per request; no persistent pool stored.
-    const [tables, columns, constraints, foreignKeys, customTypes] = await Promise.all([
-      sql.query(TABLES_QUERY, [], fetchOptions),
-      sql.query(COLUMNS_QUERY, [], fetchOptions),
-      sql.query(CONSTRAINTS_QUERY, [], fetchOptions),
-      sql.query(FOREIGN_KEYS_QUERY, [], fetchOptions),
-      sql.query(CUSTOM_TYPES_QUERY, [], fetchOptions),
-    ]);
+    const [tables, columns, constraints, foreignKeys, customTypes] = await withTimeout(
+      Promise.all([
+        sql.query(TABLES_QUERY, [], fetchOptions),
+        sql.query(COLUMNS_QUERY, [], fetchOptions),
+        sql.query(CONSTRAINTS_QUERY, [], fetchOptions),
+        sql.query(FOREIGN_KEYS_QUERY, [], fetchOptions),
+        sql.query(CUSTOM_TYPES_QUERY, [], fetchOptions),
+      ]),
+      ROUTE_TIMEOUT_MS,
+      "Connection timed out while introspecting schema."
+    );
 
     const graph = buildGraphFromIntrospection(
       tables as IntrospectedTable[],
@@ -213,17 +224,22 @@ export async function POST(req: Request) {
       customTypes as IntrospectedCustomType[]
     );
 
-    return new Response(
-      JSON.stringify({
-        database: validated.database,
-        host: validated.host,
-        ...graph,
-      }),
-      {
-        status: 200,
-        headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
-      }
-    );
+    const payload = JSON.stringify({
+      database: validated.database,
+      host: validated.host,
+      ...graph,
+    });
+    if (!checkByteSize(payload, MAX_RESPONSE_BYTES).ok) {
+      return jsonError(
+        "Schema response is too large (over 4 MB). Filter by a single schema and retry.",
+        413
+      );
+    }
+
+    return new Response(payload, {
+      status: 200,
+      headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+    });
   } catch (err) {
     return jsonError(toSafeDbErrorMessage(err), 502);
   }

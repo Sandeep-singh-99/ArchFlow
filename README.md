@@ -76,7 +76,7 @@ The canvas graph connects these workflows. An enum or foreign key added in the e
 - **Use the graph for both editing and analysis.** Typed nodes represent schema elements, while edges retain the field handles that identify the participating columns. The simulator follows dependency edges with cycle protection, and the export tools use the same canvas data.
 - **Separate editing from persistence.** Next.js and React handle the studio and its controls. Convex stores projects and schema graphs and serves reactive data to the dashboard and studio. Clerk provides sign-in.
 - **Enforce product limits on the server.** The Free tier includes one project, the visual canvas, and database export. Pro adds a 15-project allowance, domain grouping, cascade previews, Mermaid, Schema Health/Diff, SQL/Prisma import, and **Connect Live DB (Neon & MongoDB)** (`live_db_sync`). The AI tier adds the Copilot and AI Auto-Connect, with a default allowance of 9,999 projects. Both Convex project mutations and live DB introspection API routes enforce entitlements server-side.
-- **Live DB security guardrails.** Connection strings are **never stored or logged**. `/api/neon/introspect` and `/api/mongo/introspect` enforce Clerk auth + server-side `PRO`/`AI` verification (`lib/liveDbAuth.ts`), `Cache-Control: no-store`, rate limiting (`15 req/min/user`), case-insensitive TLS enforcement (rejecting `sslmode=disable|allow|prefer`, `tls=false`, `tlsInsecure=true`), DNS-resolved private/loopback IPv4/IPv6 SSRF blocking (`lib/dbSecurity.ts`), and MongoDB `SENSITIVE_FIELD_PROJECTION` excluding passwords/tokens/secrets server-side. Users should always pass a **read-only** database user URI and restrict Atlas IP access.
+- **Live DB security guardrails.** Connection strings are **never stored or logged**. `/api/neon/introspect` and `/api/mongo/introspect` enforce Clerk auth + server-side `PRO`/`AI` verification (`lib/liveDbAuth.ts`), `Cache-Control: no-store`, distributed rate limiting (`15 req/min/user` via `checkRateLimitAsync`), `16 KB` request / `4 MB` response caps, `12s`/`15s` timeouts, case-insensitive TLS enforcement (rejecting `sslmode=disable|allow|prefer`, `tls=false`, `tlsInsecure=true`), DNS-resolved private/loopback IPv4/IPv6 SSRF blocking (`lib/dbSecurity.ts`), and MongoDB `SENSITIVE_FIELD_PROJECTION` excluding passwords/tokens/secrets server-side. Users should always pass a **read-only** database user URI and restrict Atlas IP access.
 - **Verify payments before updating access.** Next.js creates Razorpay orders and uses HMAC-SHA256 to verify payment and webhook signatures. Convex records payments and updates plan access. The billing dashboard shows monthly and yearly access terms, promotional pricing, payment status and transaction IDs, and plan expiry. The admin area manages plans, users, feedback, analytics, and earnings.
 
 ## Technology stack
@@ -126,7 +126,11 @@ RAZORPAY_KEY_SECRET=
 RAZORPAY_WEBHOOK_SECRET=
 CONVEX_SERVER_SECRET=
 NEXT_PUBLIC_APP_URL=http://localhost:3000
+UPSTASH_REDIS_REST_URL=
+UPSTASH_REDIS_REST_TOKEN=
 ```
+
+- **Upstash Redis (optional, recommended for production).** Set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (from [console.upstash.com](https://console.upstash.com/)) to enable distributed rate limiting across serverless instances via `checkRateLimitAsync` in `lib/rateLimit.ts`. When unset, it falls back cleanly to an in-memory limiter for local development. (Raw `redis://` TCP URLs are not supported by the REST pipeline.)
 
 - **Clerk and Convex.** Configure the Clerk `convex` JWT template with audience `convex` and verified primary-email claims (`email` and `email_verified`). Set `CLERK_JWT_ISSUER_DOMAIN` to the Clerk Frontend API URL in Convex. The provider in `convex/auth.config.ts` reads this setting. Use `{{user.primary_email_address}}` for `email` and `{{user.email_verified}}` for `email_verified`. Deploy the Convex functions and auth configuration together. [Convex and Clerk setup](https://docs.convex.dev/auth/clerk)
 - **Gemini.** Set `GOOGLE_API_KEY` on the Next.js server for the AI tools. The key manager also supports a comma-separated `GEMINI_API_KEYS` pool.

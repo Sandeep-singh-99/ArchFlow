@@ -11,7 +11,16 @@ import {
   validateMongoConnectionUrl,
   type IntrospectedMongoCollection,
 } from "@/lib/mongoIntrospect";
-import { checkRateLimit } from "@/lib/rateLimit";
+import {
+  checkByteSize,
+  checkRateLimitAsync,
+  readJsonWithLimit,
+  withTimeout,
+} from "@/lib/rateLimit";
+
+const MAX_REQUEST_BYTES = 16 * 1024;
+const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+const ROUTE_TIMEOUT_MS = 15_000;
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -117,7 +126,7 @@ export async function POST(req: Request) {
   }
   const { userId } = access;
 
-  const rate = checkRateLimit(`mongo-introspect:${userId}`, 15, 60_000);
+  const rate = await checkRateLimitAsync(`mongo-introspect:${userId}`, 15, 60_000);
   if (!rate.allowed) {
     return jsonError(
       "Too many schema fetch requests. Please wait a moment.",
@@ -126,14 +135,12 @@ export async function POST(req: Request) {
     );
   }
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return jsonError("Invalid JSON request body.", 400);
+  const bodyResult = await readJsonWithLimit(req, MAX_REQUEST_BYTES);
+  if (!bodyResult.ok) {
+    return jsonError(bodyResult.error, bodyResult.status);
   }
 
-  const parsed = RequestSchema.safeParse(body);
+  const parsed = RequestSchema.safeParse(bodyResult.data);
   if (!parsed.success) {
     return jsonError(parsed.error.issues[0]?.message || "Invalid request payload.", 400);
   }
@@ -181,46 +188,54 @@ export async function POST(req: Request) {
       .filter((c) => c.type !== "view" && !c.name.startsWith("system."))
       .slice(0, MAX_COLLECTIONS);
 
-    const collections: IntrospectedMongoCollection[] = await Promise.all(
-      active.map(async (colInfo) => {
-        const col = db.collection(colInfo.name);
-        const options = ("options" in colInfo && colInfo.options ? colInfo.options : {}) as {
-          capped?: boolean;
-          validator?: { $jsonSchema?: Record<string, unknown> };
-        };
+    const collections: IntrospectedMongoCollection[] = await withTimeout(
+      Promise.all(
+        active.map(async (colInfo) => {
+          const col = db.collection(colInfo.name);
+          const options = ("options" in colInfo && colInfo.options ? colInfo.options : {}) as {
+            capped?: boolean;
+            validator?: { $jsonSchema?: Record<string, unknown> };
+          };
 
-        const [sampleDocs, indexes] = await Promise.all([
-          col
-            .find({}, { maxTimeMS: 4000, projection: SENSITIVE_FIELD_PROJECTION })
-            .limit(SAMPLE_SIZE)
-            .toArray()
-            .catch(() => []),
-          col.indexes().catch(() => []),
-        ]);
+          const [sampleDocs, indexes] = await Promise.all([
+            col
+              .find({}, { maxTimeMS: 4000, projection: SENSITIVE_FIELD_PROJECTION })
+              .limit(SAMPLE_SIZE)
+              .toArray()
+              .catch(() => []),
+            col.indexes().catch(() => []),
+          ]);
 
-        return {
-          name: colInfo.name,
-          isCapped: Boolean(options.capped),
-          indexesCount: indexes.length,
-          sampleDocs: sampleDocs as Record<string, unknown>[],
-          validatorSchema: options.validator?.$jsonSchema ?? null,
-        };
-      })
+          return {
+            name: colInfo.name,
+            isCapped: Boolean(options.capped),
+            indexesCount: indexes.length,
+            sampleDocs: sampleDocs as Record<string, unknown>[],
+            validatorSchema: options.validator?.$jsonSchema ?? null,
+          };
+        })
+      ),
+      ROUTE_TIMEOUT_MS,
+      "Connection timed out while introspecting collections."
     );
 
     const graph = buildMongoGraph(validated.database, collections);
+    const payload = JSON.stringify({
+      host: validated.host,
+      truncated: listed.length > MAX_COLLECTIONS,
+      ...graph,
+    });
+    if (!checkByteSize(payload, MAX_RESPONSE_BYTES).ok) {
+      return jsonError(
+        "Collection schema response is too large (over 4 MB).",
+        413
+      );
+    }
 
-    return new Response(
-      JSON.stringify({
-        host: validated.host,
-        truncated: listed.length > MAX_COLLECTIONS,
-        ...graph,
-      }),
-      {
-        status: 200,
-        headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
-      }
-    );
+    return new Response(payload, {
+      status: 200,
+      headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+    });
   } catch (err) {
     return jsonError(toSafeMongoErrorMessage(err), 502);
   } finally {

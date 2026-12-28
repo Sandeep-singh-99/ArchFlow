@@ -4,7 +4,9 @@ import { ConvexHttpClient } from "convex/browser";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { buildSchemaAutoConnectGraph, type ThinkingStep } from "@/lib/ai/schemaGraph";
-import { checkRateLimit } from "@/lib/rateLimit";
+import { checkRateLimitAsync, readJsonWithLimit, withTimeout } from "@/lib/rateLimit";
+
+const MAX_REQUEST_BYTES = 512 * 1024;
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -50,7 +52,7 @@ export async function POST(req: Request) {
       });
     }
 
-    const rate = checkRateLimit(`ai-auto-connect:${userId}`, 10, 60_000);
+    const rate = await checkRateLimitAsync(`ai-auto-connect:${userId}`, 10, 60_000);
     if (!rate.allowed) {
       return new Response(
         JSON.stringify({ error: "Too many AI requests. Please wait before trying again." }),
@@ -78,8 +80,14 @@ export async function POST(req: Request) {
       );
     }
 
-    const rawBody = await req.json();
-    const parsed = RequestSchema.safeParse(rawBody);
+    const bodyResult = await readJsonWithLimit(req, MAX_REQUEST_BYTES);
+    if (!bodyResult.ok) {
+      return new Response(JSON.stringify({ error: bodyResult.error }), {
+        status: bodyResult.status,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    const parsed = RequestSchema.safeParse(bodyResult.data);
     if (!parsed.success) {
       return new Response(
         JSON.stringify({ error: parsed.error.issues[0]?.message || "Invalid request payload." }),
@@ -88,12 +96,16 @@ export async function POST(req: Request) {
     }
 
     const convex = new ConvexHttpClient(convexUrl);
-    const quotaResult = await convex.mutation(api.user.ConsumeAiTokens, {
-      email: userEmail,
-      cost: AUTO_CONNECT_TOKEN_COST,
-      serverSecret,
-      requireAiPlan: true,
-    });
+    const quotaResult = await withTimeout(
+      convex.mutation(api.user.ConsumeAiTokens, {
+        email: userEmail,
+        cost: AUTO_CONNECT_TOKEN_COST,
+        serverSecret,
+        requireAiPlan: true,
+      }),
+      8_000,
+      "Quota verification timed out."
+    );
 
     if (!quotaResult.allowed) {
       return new Response(JSON.stringify({ error: quotaResult.reason }), {
