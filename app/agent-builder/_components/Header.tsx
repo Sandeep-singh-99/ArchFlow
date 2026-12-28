@@ -68,6 +68,11 @@ const SqlPrismaImportDialog = dynamic(() => import("./SqlPrismaImportDialog"), {
   loading: () => <div className="h-8 w-24 rounded-md bg-muted/30 animate-pulse" />,
 });
 
+const MongoImportDialog = dynamic(() => import("./MongoImportDialog"), {
+  ssr: false,
+  loading: () => <div className="h-8 w-28 rounded-md bg-muted/30 animate-pulse" />,
+});
+
 type Props = {
   agentDetail: Agent | undefined;
   onVersionChange?: (version: number) => void;
@@ -153,6 +158,7 @@ export default function Header({ agentDetail, onVersionChange }: Props) {
           />
         )}
         {!isNoSql && <SqlPrismaImportDialog activePlanFeatures={activePlanFeatures} />}
+        {isNoSql && <MongoImportDialog activePlanFeatures={activePlanFeatures} />}
 
         {/* 1. Share Preview Link & Live Analytics */}
         <ShareProjectDialog
