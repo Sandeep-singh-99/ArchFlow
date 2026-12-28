@@ -9,12 +9,18 @@ export interface SqlEnumNodeData {
   label?: string;
   name?: string;
   schema?: string;
+  typeKind?: "enum" | "domain" | "composite";
   values?: string[];
 }
 
 function SqlEnumNode({ data, selected }: { data: SqlEnumNodeData; selected?: boolean }) {
   const enumName = data.name || data.label || "user_role_enum";
-  const values = data.values || ["admin", "editor", "viewer", "guest"];
+  const values: string[] = Array.isArray(data.values)
+    ? data.values
+    : typeof data.values === "string" && (data.values as string).trim()
+      ? (data.values as string).trim().replace(/^\{|\}$/g, "").split(",").map((v) => v.trim().replace(/^"(.*)"$/, "$1")).filter(Boolean)
+      : ["admin", "editor", "viewer", "guest"];
+  const kindLabel = (data.typeKind || "enum").toUpperCase();
 
   return (
     <div
@@ -35,7 +41,7 @@ function SqlEnumNode({ data, selected }: { data: SqlEnumNodeData; selected?: boo
           </div>
           <div className="min-w-0">
             <div className="text-[10px] uppercase font-mono tracking-wider text-muted-foreground truncate">
-              TYPE / ENUM
+              TYPE / {kindLabel}
             </div>
             <div className="text-xs font-bold text-foreground truncate font-mono">
               {enumName}
@@ -43,7 +49,7 @@ function SqlEnumNode({ data, selected }: { data: SqlEnumNodeData; selected?: boo
           </div>
         </div>
         <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 border-amber-500/30 text-amber-600 dark:text-amber-400 bg-amber-500/10">
-          ENUM
+          {kindLabel}
         </Badge>
       </div>
 
@@ -56,7 +62,7 @@ function SqlEnumNode({ data, selected }: { data: SqlEnumNodeData; selected?: boo
               key={idx}
               className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20"
             >
-              '{val}'
+              &apos;{val}&apos;
             </span>
           ))}
         </div>

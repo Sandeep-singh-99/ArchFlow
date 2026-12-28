@@ -522,10 +522,21 @@ export function parseMermaidToReactFlow(
 
   // Convert parsed nodes
   nodeMap.forEach((info) => {
+    const erFields = isErDiagram ? erEntityFields.get(info.id) || [] : [];
+    const firstFieldType = erFields[0]?.type?.toLowerCase() || "";
+    const isCustomTypeEntity =
+      !isNosql &&
+      isErDiagram &&
+      erFields.length > 0 &&
+      (firstFieldType === "enum" || firstFieldType === "domain" || firstFieldType === "composite") &&
+      erFields.every((f) => f.type.toLowerCase() === firstFieldType);
+
     let nodeType = isNosql ? "NosqlCollectionNode" : "SqlTableNode";
     const textLower = (info.label + " " + info.id).toLowerCase();
 
-    if (!isNosql) {
+    if (isCustomTypeEntity) {
+      nodeType = "SqlEnumNode";
+    } else if (!isNosql) {
       if (info.rawShape === "diamond") {
         nodeType = "SqlTriggerNode";
       } else if (info.rawShape === "pill" || textLower.includes("view")) {
@@ -546,8 +557,15 @@ export function parseMermaidToReactFlow(
       dataPayload.domainName = info.subgraphTitle;
     }
 
-    if (isNosql) {
-      const erFields = isErDiagram ? erEntityFields.get(info.id) || [] : [];
+    if (isCustomTypeEntity) {
+      const typeKind = firstFieldType as "enum" | "domain" | "composite";
+      dataPayload.typeKind = typeKind;
+      dataPayload.values = erFields.map((f) => {
+        if (typeKind === "domain") return f.comment || f.name;
+        if (typeKind === "composite") return f.comment ? `${f.name}: ${f.comment}` : f.name;
+        return f.comment || f.name;
+      });
+    } else if (isNosql) {
       dataPayload.shardKey = '{ _id: "hashed" }';
       if (erFields.length > 0) {
         dataPayload.fields = erFields.map((f) => ({
@@ -638,16 +656,18 @@ export function parseMermaidToReactFlow(
     let sourceColName: string | undefined = undefined;
     let targetColName: string | undefined = undefined;
 
+    const isEnumLink = srcNode?.type === "SqlEnumNode" || tgtNode?.type === "SqlEnumNode";
+
     if (srcNode && tgtNode) {
       const srcH = resolveNodeFieldHandle(srcNode, undefined, "parent", "right", tgtNode);
       const tgtH = resolveNodeFieldHandle(tgtNode, undefined, "child", "left", srcNode);
       // Row-level handles only exist on left/right sides; TB/TD uses node-level bottom/top handles.
       if (isHorizontal) {
-        sourceHandle = srcH.handleId;
-        targetHandle = tgtH.handleId;
+        sourceHandle = srcNode.type === "SqlEnumNode" ? "right" : srcH.handleId;
+        targetHandle = tgtNode.type === "SqlEnumNode" ? "left" : tgtH.handleId;
       }
-      sourceColName = srcH.colName;
-      targetColName = tgtH.colName;
+      sourceColName = srcNode.type === "SqlEnumNode" ? undefined : srcH.colName;
+      targetColName = tgtNode.type === "SqlEnumNode" ? undefined : tgtH.colName;
     }
 
     rfEdges.push({
@@ -657,7 +677,8 @@ export function parseMermaidToReactFlow(
       type: "erRelationship",
       sourceHandle,
       targetHandle,
-      animated: true,
+      animated: !isEnumLink,
+      ...(isEnumLink ? { style: { strokeDasharray: "5 4" } } : {}),
       data: {
         cardinality: e.cardinality || "1:N",
         sourceRelation: e.sourceRelation || "1",

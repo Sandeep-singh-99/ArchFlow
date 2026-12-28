@@ -89,6 +89,23 @@ function escapeLabel(str: string): string {
   return str.replace(/["\r\n]/g, " ").trim();
 }
 
+function normalizeTypeValues(raw: unknown): string[] {
+  if (Array.isArray(raw)) return raw.map((v) => String(v)).filter(Boolean);
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+      return trimmed
+        .slice(1, -1)
+        .split(",")
+        .map((v) => v.trim().replace(/^"(.*)"$/, "$1"))
+        .filter(Boolean);
+    }
+    return [trimmed];
+  }
+  return [];
+}
+
 // =========================================================================
 // ER Diagram Generator
 // =========================================================================
@@ -104,7 +121,10 @@ function generateErDiagram(
 ): string {
   const lines: string[] = ["erDiagram"];
 
-  // Filter relevant table / collection / view nodes
+  // Filter relevant table / collection / view / enum/custom-type nodes
+  const enumNodes = nodes.filter(
+    (n) => n.type === "SqlEnumNode" || n.type === "Enum"
+  );
   const tableNodes = nodes.filter(
     (n) =>
       n.type === "SqlTableNode" ||
@@ -114,7 +134,7 @@ function generateErDiagram(
       (!n.type && (n.data?.columns || n.data?.fields))
   );
 
-  if (tableNodes.length === 0) {
+  if (tableNodes.length === 0 && enumNodes.length === 0) {
     lines.push("    %% No schema tables detected on the canvas.");
     lines.push("    %% Add tables to the canvas or connect relationships.");
     lines.push("    USERS ||--o{ ORDERS : places");
@@ -137,7 +157,7 @@ function generateErDiagram(
   const nodeToEntityMap = new Map<string, string>();
   const entityNamesUsed = new Set<string>();
 
-  tableNodes.forEach((node) => {
+  [...tableNodes, ...enumNodes].forEach((node) => {
     let raw = node.data?.name || node.data?.label || node.id;
     let entityName = cleanEntityName(raw).toUpperCase();
 
@@ -252,6 +272,41 @@ function generateErDiagram(
 
       lines.push(`        ${typeStr} ${fieldName}${keyFlag}${commentPart}`);
     });
+    lines.push(`    }`);
+    lines.push("");
+  });
+
+  // 3. Generate Enum / Domain / Composite Type Entities
+  enumNodes.forEach((node) => {
+    const entityName = nodeToEntityMap.get(node.id)!;
+    const typeKind = String(node.data?.typeKind || "enum").toLowerCase();
+    const values = normalizeTypeValues(node.data?.values);
+
+    lines.push(`    ${entityName} {`);
+    if (values.length === 0) {
+      lines.push(`        ${typeKind} value`);
+    } else if (typeKind === "domain") {
+      values.forEach((v) => {
+        lines.push(`        domain value "${escapeMermaidComment(v)}"`);
+      });
+    } else if (typeKind === "composite") {
+      values.forEach((v) => {
+        const sep = v.indexOf(":");
+        if (sep !== -1) {
+          const fname = cleanFieldName(v.slice(0, sep));
+          const ftype = escapeMermaidComment(v.slice(sep + 1));
+          lines.push(`        composite ${fname} "${ftype}"`);
+        } else {
+          lines.push(`        composite ${cleanFieldName(v)} "${escapeMermaidComment(v)}"`);
+        }
+      });
+    } else {
+      values.forEach((v) => {
+        const cleanVal = cleanFieldName(v);
+        const comment = cleanVal !== v ? ` "${escapeMermaidComment(v)}"` : "";
+        lines.push(`        enum ${cleanVal}${comment}`);
+      });
+    }
     lines.push(`    }`);
     lines.push("");
   });
@@ -376,6 +431,16 @@ function renderFlowNode(
       .join("<br/>");
     const moreText = columns.length > 4 ? `<br/>... +${columns.length - 4} more` : "";
     displayLabel = `<b>${safeTitle}</b><br/>${colSummary}${moreText}`;
+  } else if (node.type === "SqlEnumNode") {
+    const values = normalizeTypeValues(node.data?.values);
+    const typeKind = String(node.data?.typeKind || "enum").toUpperCase();
+    if (includeColumns && values.length > 0) {
+      const valSummary = values.slice(0, 4).map((v) => `• ${escapeLabel(v)}`).join("<br/>");
+      const moreText = values.length > 4 ? `<br/>... +${values.length - 4} more` : "";
+      displayLabel = `<b>${safeTitle}</b> (${typeKind})<br/>${valSummary}${moreText}`;
+    } else {
+      displayLabel = `${safeTitle} (${typeKind})`;
+    }
   }
 
   // Choose appropriate shape based on node type

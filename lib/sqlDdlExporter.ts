@@ -103,7 +103,12 @@ function generatePostgresDdl(
     lines.push(`-- -------------------------------------------------------------------------`);
     enumNodes.forEach((e) => {
       const enumName = cleanIdentifier(e.data?.name || e.data?.label || "custom_enum");
-      const values: string[] = e.data?.values || ["default_value"];
+      const rawValues = e.data?.values;
+      const values: string[] = Array.isArray(rawValues)
+        ? rawValues.map((v) => String(v))
+        : typeof rawValues === "string" && rawValues.trim()
+          ? rawValues.trim().replace(/^\{|\}$/g, "").split(",").map((v) => v.trim().replace(/^"(.*)"$/, "$1")).filter(Boolean)
+          : ["default_value"];
       if (includeDropIfExists) {
         lines.push(`DROP TYPE IF EXISTS ${enumName} CASCADE;`);
       }

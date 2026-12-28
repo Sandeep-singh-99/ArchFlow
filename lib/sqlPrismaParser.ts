@@ -24,6 +24,15 @@ interface ParsedRelation {
   toColumn: string;
 }
 
+export type CustomTypeKind = "enum" | "domain" | "composite";
+
+interface ParsedCustomType {
+  name: string;
+  schema: string;
+  typeKind: CustomTypeKind;
+  values: string[];
+}
+
 interface ParsedTable {
   name: string;
   schema: string;
@@ -36,6 +45,8 @@ export interface ParsedSchemaResult {
   edges: Edge[];
   tableCount: number;
   edgeCount: number;
+  enumCount: number;
+  customTypeCount: number;
 }
 
 const PRISMA_TYPES: Record<string, string> = {
@@ -72,10 +83,63 @@ function splitTopLevelCommas(body: string): string[] {
   return parts;
 }
 
-function parseSqlDdl(input: string): { tables: ParsedTable[]; relations: ParsedRelation[] } {
+function parseSqlDdl(input: string): {
+  tables: ParsedTable[];
+  relations: ParsedRelation[];
+  customTypes: ParsedCustomType[];
+} {
   const tables: ParsedTable[] = [];
   const relations: ParsedRelation[] = [];
+  const customTypes: ParsedCustomType[] = [];
   const cleaned = input.replace(/--[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+
+  // CREATE TYPE [schema.]name AS ENUM ('a', 'b', ...)
+  const enumRegex =
+    /CREATE\s+TYPE\s+([`"\w.[\]]+)\s+AS\s+ENUM\s*\(([\s\S]*?)\)/gi;
+  let typeMatch: RegExpExecArray | null;
+  while ((typeMatch = enumRegex.exec(cleaned)) !== null) {
+    const parts = typeMatch[1].split(".").map(stripIdent);
+    const schema = parts.length > 1 ? parts[0] : "public";
+    const name = parts[parts.length - 1];
+    const values: string[] = [];
+    const litRegex = /'((?:''|[^'])*)'/g;
+    let lit: RegExpExecArray | null;
+    while ((lit = litRegex.exec(typeMatch[2])) !== null) {
+      values.push(lit[1].replace(/''/g, "'"));
+    }
+    customTypes.push({ name, schema, typeKind: "enum", values });
+  }
+
+  // CREATE DOMAIN [schema.]name AS base_type ...
+  const domainRegex =
+    /CREATE\s+DOMAIN\s+([`"\w.[\]]+)\s+AS\s+([A-Za-z][\w]*(?:\s*\([^)]*\))?(?:\s*\[\s*\])?)/gi;
+  while ((typeMatch = domainRegex.exec(cleaned)) !== null) {
+    const parts = typeMatch[1].split(".").map(stripIdent);
+    const schema = parts.length > 1 ? parts[0] : "public";
+    const name = parts[parts.length - 1];
+    customTypes.push({
+      name,
+      schema,
+      typeKind: "domain",
+      values: [typeMatch[2].trim().toLowerCase()],
+    });
+  }
+
+  // CREATE TYPE [schema.]name AS (field1 type1, field2 type2, ...)
+  const compositeRegex =
+    /CREATE\s+TYPE\s+([`"\w.[\]]+)\s+AS\s+(?!ENUM\b)\(([\s\S]*?)\)/gi;
+  while ((typeMatch = compositeRegex.exec(cleaned)) !== null) {
+    const parts = typeMatch[1].split(".").map(stripIdent);
+    const schema = parts.length > 1 ? parts[0] : "public";
+    const name = parts[parts.length - 1];
+    const values = splitTopLevelCommas(typeMatch[2])
+      .map((item) => {
+        const m = item.match(/^([`"\w[\]]+)\s+([\s\S]+)$/);
+        return m ? `${stripIdent(m[1])}: ${m[2].trim()}` : item.trim();
+      })
+      .filter(Boolean);
+    customTypes.push({ name, schema, typeKind: "composite", values });
+  }
 
   const createRegex =
     /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([`"\w.[\]]+)\s*\(/gi;
@@ -134,11 +198,17 @@ function parseSqlDdl(input: string): { tables: ParsedTable[]; relations: ParsedR
       // Skip other table-level constraints
       if (/^(?:CONSTRAINT|UNIQUE|CHECK|INDEX|KEY)\b/i.test(item)) continue;
 
-      const colMatch = item.match(/^([`"\w[\]]+)\s+([A-Za-z][\w]*(?:\s*\([^)]*\))?)/);
+      const colMatch = item.match(
+        /^([`"\w[\]]+)\s+((?:[`"\w]+\.)?[`"\w]+(?:\s*\([^)]*\))?(?:\s*\[\s*\])?)/
+      );
       if (!colMatch) continue;
 
       const colName = stripIdent(colMatch[1]);
-      const colType = colMatch[2].trim().toUpperCase();
+      const colType = colMatch[2]
+        .trim()
+        .replace(/[`"]/g, "")
+        .replace(/\s*\[\s*\]$/, "[]")
+        .toUpperCase();
       const isPk = /\bPRIMARY\s+KEY\b/i.test(item);
       const isUnique = /\bUNIQUE\b/i.test(item);
       const isNullable = !/\bNOT\s+NULL\b/i.test(item) && !isPk;
@@ -179,13 +249,29 @@ function parseSqlDdl(input: string): { tables: ParsedTable[]; relations: ParsedR
     tables.push({ name: tableName, schema, columns });
   }
 
-  return { tables, relations };
+  return { tables, relations, customTypes };
 }
 
-function parsePrismaSchema(input: string): { tables: ParsedTable[]; relations: ParsedRelation[] } {
+function parsePrismaSchema(input: string): {
+  tables: ParsedTable[];
+  relations: ParsedRelation[];
+  customTypes: ParsedCustomType[];
+} {
   const tables: ParsedTable[] = [];
   const relations: ParsedRelation[] = [];
+  const customTypes: ParsedCustomType[] = [];
   const modelNames = new Set<string>();
+
+  const enumRegex = /enum\s+(\w+)\s*\{([\s\S]*?)\}/g;
+  let enumMatch: RegExpExecArray | null;
+  while ((enumMatch = enumRegex.exec(input)) !== null) {
+    const values = enumMatch[2]
+      .split("\n")
+      .map((l) => l.replace(/\/\/.*$/, "").trim())
+      .filter((l) => l && !l.startsWith("@@"))
+      .map((l) => l.split(/\s+/)[0]);
+    customTypes.push({ name: enumMatch[1], schema: "public", typeKind: "enum", values });
+  }
 
   const modelRegex = /model\s+(\w+)\s*\{([\s\S]*?)\}/g;
   const rawModels: Array<{ name: string; body: string }> = [];
@@ -255,26 +341,26 @@ function parsePrismaSchema(input: string): { tables: ParsedTable[]; relations: P
     tables.push({ name: model.name, schema: "public", columns });
   }
 
-  return { tables, relations };
+  return { tables, relations, customTypes };
 }
 
 export function parseSqlOrPrismaToReactFlow(input: string): ParsedSchemaResult {
   const trimmed = input.trim();
-  const format: ImportFormat = /\bmodel\s+\w+\s*\{/.test(trimmed)
+  const format: ImportFormat = /\b(?:model|enum)\s+\w+\s*\{/.test(trimmed)
     ? "prisma"
-    : /\bCREATE\s+TABLE\b/i.test(trimmed)
+    : /\bCREATE\s+(?:TABLE|TYPE|DOMAIN)\b/i.test(trimmed)
       ? "sql"
       : "unknown";
 
   if (format === "unknown") {
-    return { format, nodes: [], edges: [], tableCount: 0, edgeCount: 0 };
+    return { format, nodes: [], edges: [], tableCount: 0, edgeCount: 0, enumCount: 0, customTypeCount: 0 };
   }
 
-  const { tables, relations } =
+  const { tables, relations, customTypes } =
     format === "prisma" ? parsePrismaSchema(trimmed) : parseSqlDdl(trimmed);
 
   const stamp = Date.now();
-  const colsPerRow = Math.max(2, Math.ceil(Math.sqrt(tables.length)));
+  const colsPerRow = Math.max(2, Math.ceil(Math.sqrt(Math.max(1, tables.length))));
   const nodeByTable = new Map<string, { id: string; table: ParsedTable }>();
 
   const nodes: Node[] = tables.map((table, idx) => {
@@ -291,6 +377,28 @@ export function parseSqlOrPrismaToReactFlow(input: string): ParsedSchemaResult {
         name: table.name,
         schema: table.schema,
         columns: table.columns,
+      },
+    };
+  });
+
+  const typeNodeByName = new Map<string, { id: string; kind: CustomTypeKind }>();
+  let enumCount = 0;
+  const typeNodes: Node[] = customTypes.map((ct, idx) => {
+    if (ct.typeKind === "enum") enumCount++;
+    const id = `enum-${stamp}-${idx}`;
+    typeNodeByName.set(ct.name.toLowerCase(), { id, kind: ct.typeKind });
+    const col = idx % colsPerRow;
+    const row = Math.ceil(tables.length / colsPerRow) + Math.floor(idx / colsPerRow);
+    return {
+      id,
+      type: "SqlEnumNode",
+      position: { x: 80 + col * 360, y: 80 + row * 280 },
+      data: {
+        label: ct.name,
+        name: ct.name,
+        schema: ct.schema,
+        typeKind: ct.typeKind,
+        values: ct.values,
       },
     };
   });
@@ -320,11 +428,46 @@ export function parseSqlOrPrismaToReactFlow(input: string): ParsedSchemaResult {
     });
   });
 
+  // Link custom type nodes to table columns that reference them (handles schema prefix & arrays)
+  const seenTypeEdges = new Set<string>();
+  tables.forEach((table) => {
+    const tableNode = nodeByTable.get(table.name.toLowerCase());
+    if (!tableNode) return;
+    table.columns.forEach((col) => {
+      const baseType = col.type
+        .replace(/\[\]$/, "")
+        .replace(/\(.*\)$/, "")
+        .split(".")
+        .pop()
+        ?.trim()
+        .toLowerCase();
+      if (!baseType) return;
+      const typeNode = typeNodeByName.get(baseType);
+      if (!typeNode) return;
+      const dedupeKey = `${typeNode.id}->${tableNode.id}.${col.id}`;
+      if (seenTypeEdges.has(dedupeKey)) return;
+      seenTypeEdges.add(dedupeKey);
+      edges.push({
+        id: `type-edge-${stamp}-${seenTypeEdges.size}`,
+        source: typeNode.id,
+        target: tableNode.id,
+        sourceHandle: "right",
+        targetHandle: `col-${col.id}-left`,
+        type: "erRelationship",
+        animated: false,
+        label: typeNode.kind.toUpperCase(),
+        style: { strokeDasharray: "5 4" },
+      });
+    });
+  });
+
   return {
     format,
-    nodes,
+    nodes: [...nodes, ...typeNodes],
     edges,
     tableCount: nodes.length,
     edgeCount: edges.length,
+    enumCount,
+    customTypeCount: typeNodes.length,
   };
 }
