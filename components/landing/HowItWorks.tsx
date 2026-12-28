@@ -7,33 +7,33 @@ export default function HowItWorks() {
   const steps = [
     {
       step: "01",
-      title: "Prompt AI or Drop Tables",
+      title: "Drop, Import, or Connect a Live DB",
       description:
-        "Describe your data domain in natural language or visually drop database tables with typed columns, primary keys, and nullability constraints.",
+        "Start by dropping SQL tables or MongoDB collections, pasting SQL/Prisma/Mermaid schemas, or connecting live Neon PostgreSQL and MongoDB databases.",
       icon: Terminal,
       colorClass: "text-emerald-600 dark:text-emerald-400",
       bgClass: "bg-emerald-500/10 border-emerald-500/20",
-      tag: "Schema Modeling",
+      tag: "Schema Input",
     },
     {
       step: "02",
-      title: "Wire Relations with React Flow",
+      title: "Wire Relations & Enhance with AI",
       description:
-        "Drag connection handles between primary keys and foreign keys using React Flow. Configure cardinalities (1:1, 1:N, N:M), foreign key rules, and visual routing.",
+        "Drag handles between primary and foreign keys (1:1, 1:N, N:M), or click AI Auto-Connect to detect missing relations, indexes, enums, and node improvements.",
       icon: Workflow,
       colorClass: "text-violet-600 dark:text-violet-400",
       bgClass: "bg-violet-500/10 border-violet-500/20",
-      tag: "React Flow Wiring",
+      tag: "React Flow + AI",
     },
     {
       step: "03",
-      title: "Simulate Cascades & Export SQL",
+      title: "Simulate Cascades & Export DDL",
       description:
-        "Simulate CASCADE actions and relational integrity, audit missing indexes, and export production-ready SQL DDL, Prisma schemas, or Mermaid ERDs.",
+        "Simulate CASCADE drops, audit schema health and drift, and export production SQL DDL, Prisma schemas, MongoDB validators, or Mermaid ERDs with enums and custom types.",
       icon: FileCheck,
       colorClass: "text-amber-600 dark:text-amber-400",
       bgClass: "bg-amber-500/10 border-amber-500/20",
-      tag: "Production DDL",
+      tag: "Production Export",
     },
   ];
 

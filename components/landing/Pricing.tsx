@@ -14,7 +14,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Check, Sparkles, X, Zap } from "lucide-react";
+import { Check, Sparkles, Zap } from "lucide-react";
 import { matchPlanFeature } from "@/lib/planAccess";
 
 const matchFeature = matchPlanFeature;
@@ -30,6 +30,7 @@ const COMPARISON_FEATURES: { label: string; ai?: boolean }[] = [
   { label: "Schema Health & Live Linter" },
   { label: "Schema Diff & SQL Migration Generator" },
   { label: "Import SQL DDL & Prisma Schemas" },
+  { label: "Connect Live DB (Neon & MongoDB)" },
   { label: "AI Auto-Connect & Cardinality", ai: true },
 ];
 
@@ -76,6 +77,10 @@ export default function Pricing() {
               "CASCADE Drop Simulator",
               "Import & Export Mermaid",
               "Share Architecture Preview",
+              "Schema Health & Live Linter",
+              "Schema Diff & SQL Migration Generator",
+              "Import SQL DDL & Prisma Schemas",
+              "Connect Live DB (Neon & MongoDB)",
             ],
             projectQuota: 15,
             isActive: true,
@@ -96,6 +101,10 @@ export default function Pricing() {
               "CASCADE Drop Simulator",
               "Import & Export Mermaid",
               "Share Architecture Preview",
+              "Schema Health & Live Linter",
+              "Schema Diff & SQL Migration Generator",
+              "Import SQL DDL & Prisma Schemas",
+              "Connect Live DB (Neon & MongoDB)",
               "AI Auto-Connect & Cardinality",
             ],
             projectQuota: 9999,
@@ -268,49 +277,39 @@ export default function Pricing() {
                     </span>
                   </div>
 
-                  {/* Clean Feature List */}
+                  {/* Clean Feature List (included features only) */}
                   <ul className="space-y-2.5 text-xs">
-                    {COMPARISON_FEATURES.map(({ label, ai }) => {
-                      const has = plan.features.some((f: string) => matchFeature(f, label));
-                      return (
-                        <li
-                          key={label}
-                          className={`flex items-start gap-2.5 ${
-                            has
-                              ? isTopTier
-                                ? "text-zinc-100"
-                                : "text-foreground/90"
-                              : "text-zinc-500"
-                          }`}
+                    {COMPARISON_FEATURES.filter(({ label }) =>
+                      plan.features.some((f: string) => matchFeature(f, label))
+                    ).map(({ label, ai }) => (
+                      <li
+                        key={label}
+                        className={`flex items-start gap-2.5 ${
+                          isTopTier ? "text-zinc-100" : "text-foreground/90"
+                        }`}
+                      >
+                        {ai ? (
+                          <Sparkles className="h-4 w-4 shrink-0 mt-0.5 text-[#ffdf27]" />
+                        ) : (
+                          <Check className="h-4 w-4 shrink-0 mt-0.5 text-emerald-400" />
+                        )}
+                        <span
+                          className={[
+                            "leading-tight",
+                            ai ? "font-semibold text-[#ffee72]" : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" ")}
                         >
-                          {has ? (
-                            ai ? (
-                              <Sparkles className="h-4 w-4 shrink-0 mt-0.5 text-[#ffdf27]" />
-                            ) : (
-                              <Check className="h-4 w-4 shrink-0 mt-0.5 text-emerald-400" />
-                            )
-                          ) : (
-                            <X className="h-4 w-4 text-zinc-600 shrink-0 mt-0.5" />
+                          {label}
+                          {ai && (
+                            <span className="ml-1.5 text-[10px] font-mono opacity-80 font-normal">
+                              (Full Access)
+                            </span>
                           )}
-                          <span
-                            className={[
-                              "leading-tight",
-                              !has ? "line-through text-zinc-500" : "",
-                              has && ai ? "font-semibold text-[#ffee72]" : "",
-                            ]
-                              .filter(Boolean)
-                              .join(" ")}
-                          >
-                            {label}
-                            {has && ai && (
-                              <span className="ml-1.5 text-[10px] font-mono opacity-80 font-normal">
-                                (Full Access)
-                              </span>
-                            )}
-                          </span>
-                        </li>
-                      );
-                    })}
+                        </span>
+                      </li>
+                    ))}
                   </ul>
                 </CardContent>
 
