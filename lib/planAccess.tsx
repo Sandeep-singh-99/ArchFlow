@@ -21,6 +21,7 @@ export type FeatureKey =
   | "schema_health"
   | "schema_diff"
   | "sql_prisma_import"
+  | "neon_db_sync"
   | "ai_copilot"
   | "ai_agent_chat";
 
@@ -101,6 +102,14 @@ export const CANONICAL_FEATURES: Record<FeatureKey, FeatureMeta> = {
     label: "Import SQL DDL & Prisma Schemas",
     shortName: "Import SQL / Prisma",
     description: "Paste CREATE TABLE SQL or schema.prisma models to auto-generate visual tables and edges.",
+    requiredPlan: "pro",
+    badge: "PRO",
+  },
+  neon_db_sync: {
+    key: "neon_db_sync",
+    label: "Connect Neon DB & Schema Sync",
+    shortName: "Neon DB Sync",
+    description: "Introspect live Neon PostgreSQL tables, foreign keys, enums, and custom types into visual diagrams.",
     requiredPlan: "pro",
     badge: "PRO",
   },
@@ -223,6 +232,9 @@ export function matchPlanFeature(feature: string, targetLabel: string): boolean 
       (f.includes("sql ddl") && !f.includes("nosql") && !f.includes("export")) ||
       (f.includes("prisma") && !f.includes("mermaid")))
   ) {
+    return true;
+  }
+  if (t.includes("neon") && (f.includes("neon") || f.includes("live schema sync"))) {
     return true;
   }
   if (t.includes("auto-connect") && (f.includes("auto-connect") || f.includes("copilot") || f.includes("cardinality"))) {

@@ -73,15 +73,38 @@ export default function SqlPrismaImportDialog({ activePlanFeatures }: Props) {
   const [neonPreview, setNeonPreview] = useState<NeonPreview | null>(null);
 
   const userPlan = getUserPlanCode(userDetails, has);
-  const isAllowed = canAccessFeature("sql_prisma_import", userPlan, activePlanFeatures);
+  const isSqlAllowed = canAccessFeature("sql_prisma_import", userPlan, activePlanFeatures);
+  const isNeonAllowed = canAccessFeature("neon_db_sync", userPlan, activePlanFeatures);
+  const isAllowed = isSqlAllowed || isNeonAllowed;
+  const [lockedFeatureKey, setLockedFeatureKey] = useState<"sql_prisma_import" | "neon_db_sync">("sql_prisma_import");
 
   const handleOpenChange = (next: boolean) => {
     if (next && !isAllowed) {
+      setLockedFeatureKey("sql_prisma_import");
       notifyFeatureLocked("sql_prisma_import", userPlan);
       setShowUpgradeModal(true);
       return;
     }
+    if (next && !isSqlAllowed && isNeonAllowed) {
+      setTab("neon");
+    }
     setOpen(next);
+  };
+
+  const handleTabChange = (next: string) => {
+    if (next === "neon" && !isNeonAllowed) {
+      setLockedFeatureKey("neon_db_sync");
+      notifyFeatureLocked("neon_db_sync", userPlan);
+      setShowUpgradeModal(true);
+      return;
+    }
+    if (next === "code" && !isSqlAllowed) {
+      setLockedFeatureKey("sql_prisma_import");
+      notifyFeatureLocked("sql_prisma_import", userPlan);
+      setShowUpgradeModal(true);
+      return;
+    }
+    setTab(next as "code" | "neon");
   };
 
   const preview = useMemo(() => {
@@ -225,14 +248,22 @@ export default function SqlPrismaImportDialog({ activePlanFeatures }: Props) {
           </DialogDescription>
         </DialogHeader>
 
-        <Tabs value={tab} onValueChange={(v) => setTab(v as "code" | "neon")} className="space-y-3">
+        <Tabs value={tab} onValueChange={handleTabChange} className="space-y-3">
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="code" className="gap-1.5 text-xs cursor-pointer">
-              <FileCode2 className="h-3.5 w-3.5" />
+              {isSqlAllowed ? (
+                <FileCode2 className="h-3.5 w-3.5" />
+              ) : (
+                <Lock className="h-3.5 w-3.5 text-amber-400" />
+              )}
               SQL / Prisma
             </TabsTrigger>
             <TabsTrigger value="neon" className="gap-1.5 text-xs cursor-pointer">
-              <Database className="h-3.5 w-3.5" />
+              {isNeonAllowed ? (
+                <Database className="h-3.5 w-3.5" />
+              ) : (
+                <Lock className="h-3.5 w-3.5 text-amber-400" />
+              )}
               Connect Neon DB
             </TabsTrigger>
           </TabsList>
@@ -444,7 +475,7 @@ export default function SqlPrismaImportDialog({ activePlanFeatures }: Props) {
     <PlanUpgradeModal
       open={showUpgradeModal}
       onOpenChange={setShowUpgradeModal}
-      featureKey="sql_prisma_import"
+      featureKey={lockedFeatureKey}
       currentPlan={userPlan}
     />
     </>
