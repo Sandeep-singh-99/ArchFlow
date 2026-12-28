@@ -18,6 +18,9 @@ export type FeatureKey =
   | "cascade_simulator"
   | "mermaid_tools"
   | "share_project"
+  | "schema_health"
+  | "schema_diff"
+  | "sql_prisma_import"
   | "ai_copilot"
   | "ai_agent_chat";
 
@@ -74,6 +77,30 @@ export const CANONICAL_FEATURES: Record<FeatureKey, FeatureMeta> = {
     label: "Share Architecture Preview",
     shortName: "Share Architecture",
     description: "Generate public read-only preview links to share architecture schemas with your team.",
+    requiredPlan: "pro",
+    badge: "PRO",
+  },
+  schema_health: {
+    key: "schema_health",
+    label: "Schema Health & Live Linter",
+    shortName: "Schema Health",
+    description: "Detect missing PKs, broken edge handles, duplicate names, and unindexed foreign keys.",
+    requiredPlan: "pro",
+    badge: "PRO",
+  },
+  schema_diff: {
+    key: "schema_diff",
+    label: "Schema Diff & SQL Migration Generator",
+    shortName: "Schema Diff",
+    description: "Compare live canvas against snapshots and generate SQL migration scripts.",
+    requiredPlan: "pro",
+    badge: "PRO",
+  },
+  sql_prisma_import: {
+    key: "sql_prisma_import",
+    label: "Import SQL DDL & Prisma Schemas",
+    shortName: "Import SQL / Prisma",
+    description: "Paste CREATE TABLE SQL or schema.prisma models to auto-generate visual tables and edges.",
     requiredPlan: "pro",
     badge: "PRO",
   },
@@ -161,13 +188,63 @@ export function getUserPlanCode(
 }
 
 /**
+ * Matches a free-text plan feature entry from PlanTable against a canonical feature label.
+ */
+export function matchPlanFeature(feature: string, targetLabel: string): boolean {
+  const f = feature.toLowerCase().trim();
+  const t = targetLabel.toLowerCase().trim();
+  if (!f) return false;
+  if (f.includes(t) || t.includes(f.replace(" (full access)", ""))) return true;
+  if (
+    t.includes("sql") &&
+    t.includes("nosql") &&
+    (f.includes("postgresql") || f.includes("mysql") || (f.includes("sql") && f.includes("nosql")))
+  ) {
+    return true;
+  }
+  if (
+    t.includes("mermaid") &&
+    (f.includes("mermaid") || f.includes("sqlite"))
+  ) {
+    return true;
+  }
+  if (t.includes("share") && f.includes("share")) {
+    return true;
+  }
+  if (t.includes("health") && (f.includes("health") || f.includes("linter"))) {
+    return true;
+  }
+  if (t.includes("diff") && (f.includes("diff") || f.includes("migration"))) {
+    return true;
+  }
+  if (
+    t.includes("import sql") &&
+    (f.includes("import sql") ||
+      (f.includes("sql ddl") && !f.includes("nosql") && !f.includes("export")) ||
+      (f.includes("prisma") && !f.includes("mermaid")))
+  ) {
+    return true;
+  }
+  if (t.includes("auto-connect") && (f.includes("auto-connect") || f.includes("copilot") || f.includes("cardinality"))) {
+    return true;
+  }
+  return false;
+}
+
+/**
  * Checks whether a given plan has access to a specific feature.
+ * When activePlanFeatures (from PlanTable) is provided, honors the exact checked features.
  */
 export function canAccessFeature(
   featureKey: FeatureKey,
-  planCode: PlanCode
+  planCode: PlanCode,
+  activePlanFeatures?: string[] | null
 ): boolean {
-  const req = CANONICAL_FEATURES[featureKey]?.requiredPlan || "free";
+  const meta = CANONICAL_FEATURES[featureKey];
+  if (Array.isArray(activePlanFeatures) && meta) {
+    return activePlanFeatures.some((f) => matchPlanFeature(f, meta.label));
+  }
+  const req = meta?.requiredPlan || "free";
   if (req === "free") return true;
   if (req === "pro") return planCode === "pro" || planCode === "ai";
   if (req === "ai") return planCode === "ai";

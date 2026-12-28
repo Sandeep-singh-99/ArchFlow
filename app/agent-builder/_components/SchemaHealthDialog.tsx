@@ -2,8 +2,12 @@
 
 import React, { useContext, useMemo, useState } from "react";
 import { useReactFlow, type Node } from "@xyflow/react";
-import { AlertCircle, AlertTriangle, CheckCircle2, ArrowRight } from "lucide-react";
+import { AlertCircle, AlertTriangle, CheckCircle2, ArrowRight, Lock } from "lucide-react";
+import { useAuth } from "@clerk/nextjs";
 import { WorkflowContext } from "@/context/WorkflowContext";
+import { UserDetailContext } from "@/context/UserDetailContext";
+import { canAccessFeature, getUserPlanCode, notifyFeatureLocked } from "@/lib/planAccess";
+import PlanUpgradeModal from "@/components/plans/PlanUpgradeModal";
 import { lintSchema, type SchemaIssue } from "@/lib/schemaLinter";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -18,13 +22,29 @@ import {
 
 interface Props {
   isNoSql?: boolean;
+  activePlanFeatures?: string[];
 }
 
-export default function SchemaHealthDialog({ isNoSql = false }: Props) {
+export default function SchemaHealthDialog({ isNoSql = false, activePlanFeatures }: Props) {
   const { addedNodes, setAddedNodes, nodeEdges, setSelectedNode } =
     useContext(WorkflowContext);
+  const { userDetails } = useContext(UserDetailContext);
+  const { has } = useAuth();
   const { getNode, setCenter, getZoom } = useReactFlow();
   const [open, setOpen] = useState(false);
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+
+  const userPlan = getUserPlanCode(userDetails, has);
+  const isAllowed = canAccessFeature("schema_health", userPlan, activePlanFeatures);
+
+  const handleOpenChange = (next: boolean) => {
+    if (next && !isAllowed) {
+      notifyFeatureLocked("schema_health", userPlan);
+      setShowUpgradeModal(true);
+      return;
+    }
+    setOpen(next);
+  };
 
   const issues = useMemo(
     () => lintSchema(addedNodes || [], nodeEdges || []),
@@ -56,22 +76,27 @@ export default function SchemaHealthDialog({ isNoSql = false }: Props) {
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button
           type="button"
           variant="outline"
           size="sm"
           className={`h-8 px-2.5 text-xs font-mono gap-1.5 cursor-pointer ${
-            errorCount > 0
-              ? "border-rose-500/40 text-rose-400 bg-rose-500/10 hover:bg-rose-500/15"
-              : warningCount > 0
-                ? "border-amber-500/40 text-amber-400 bg-amber-500/10 hover:bg-amber-500/15"
-                : "border-emerald-500/30 text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/15"
+            !isAllowed
+              ? "border-border text-muted-foreground hover:bg-muted/50"
+              : errorCount > 0
+                ? "border-rose-500/40 text-rose-400 bg-rose-500/10 hover:bg-rose-500/15"
+                : warningCount > 0
+                  ? "border-amber-500/40 text-amber-400 bg-amber-500/10 hover:bg-amber-500/15"
+                  : "border-emerald-500/30 text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/15"
           }`}
           title="Schema Linter & Health Check"
         >
-          {errorCount > 0 ? (
+          {!isAllowed ? (
+            <Lock className="h-3.5 w-3.5 text-amber-400" />
+          ) : errorCount > 0 ? (
             <AlertCircle className="h-3.5 w-3.5" />
           ) : warningCount > 0 ? (
             <AlertTriangle className="h-3.5 w-3.5" />
@@ -79,10 +104,17 @@ export default function SchemaHealthDialog({ isNoSql = false }: Props) {
             <CheckCircle2 className="h-3.5 w-3.5" />
           )}
           <span className="hidden sm:inline">
-            {issues.length === 0
-              ? "Healthy"
-              : `${issues.length} ${issues.length === 1 ? "issue" : "issues"}`}
+            {!isAllowed
+              ? "Health"
+              : issues.length === 0
+                ? "Healthy"
+                : `${issues.length} ${issues.length === 1 ? "issue" : "issues"}`}
           </span>
+          {!isAllowed && (
+            <Badge className="bg-amber-400 text-black text-[9px] px-1 py-0 font-bold font-mono">
+              PRO
+            </Badge>
+          )}
         </Button>
       </DialogTrigger>
 
@@ -150,5 +182,12 @@ export default function SchemaHealthDialog({ isNoSql = false }: Props) {
         </div>
       </DialogContent>
     </Dialog>
+    <PlanUpgradeModal
+      open={showUpgradeModal}
+      onOpenChange={setShowUpgradeModal}
+      featureKey="schema_health"
+      currentPlan={userPlan}
+    />
+    </>
   );
 }

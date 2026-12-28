@@ -1,8 +1,13 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { useReactFlow } from "@xyflow/react";
+import { useQuery } from "convex/react";
+import { useAuth } from "@clerk/nextjs";
+import { api } from "@/convex/_generated/api";
+import { UserDetailContext } from "@/context/UserDetailContext";
+import { getUserPlanCode } from "@/lib/planAccess";
 import { archFlowDocument, archFlowFilename, visualDiagram } from "@/lib/archFlowDocument";
 import { Agent } from "@/types/AgentTypes";
 import {
@@ -71,6 +76,21 @@ type Props = {
 export default function Header({ agentDetail, onVersionChange }: Props) {
   const { toObject } = useReactFlow();
   const [published, setPublished] = useState(agentDetail?.published);
+  const { userDetails } = useContext(UserDetailContext);
+  const { has } = useAuth();
+  const activePlans = useQuery(api.plans.GetActivePlans, {});
+  const userPlan = getUserPlanCode(userDetails, has);
+
+  // Match the user's active PlanTable record so admin plan feature edits take effect live
+  const matchedPlan = activePlans?.find((p) => {
+    if (userDetails?.subscriptionPlanId && String(p._id) === String(userDetails.subscriptionPlanId)) {
+      return true;
+    }
+    const rawSub = String(userDetails?.subscription || "").trim().toLowerCase();
+    const code = p.planCode.trim().toLowerCase();
+    return (rawSub && code === rawSub) || code === userPlan;
+  });
+  const activePlanFeatures = matchedPlan?.features;
 
   function downloadDiagram() {
     if (!agentDetail) return;
@@ -124,9 +144,15 @@ export default function Header({ agentDetail, onVersionChange }: Props) {
 
       <div className="flex items-center gap-2 sm:gap-2.5">
         {/* 0. Schema Health (SQL & NoSQL), Diff & SQL/Prisma Import (SQL only) */}
-        <SchemaHealthDialog isNoSql={isNoSql} />
-        {!isNoSql && <SchemaDiffDialog agentDetail={agentDetail} onVersionChange={onVersionChange} />}
-        {!isNoSql && <SqlPrismaImportDialog />}
+        <SchemaHealthDialog isNoSql={isNoSql} activePlanFeatures={activePlanFeatures} />
+        {!isNoSql && (
+          <SchemaDiffDialog
+            agentDetail={agentDetail}
+            onVersionChange={onVersionChange}
+            activePlanFeatures={activePlanFeatures}
+          />
+        )}
+        {!isNoSql && <SqlPrismaImportDialog activePlanFeatures={activePlanFeatures} />}
 
         {/* 1. Share Preview Link & Live Analytics */}
         <ShareProjectDialog

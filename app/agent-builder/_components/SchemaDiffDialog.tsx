@@ -2,12 +2,16 @@
 
 import React, { useContext, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Check, Copy, GitCompareArrows, Save, Trash2 } from "lucide-react";
+import { Check, Copy, GitCompareArrows, Lock, Save, Trash2 } from "lucide-react";
+import { useAuth } from "@clerk/nextjs";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { Agent } from "@/types/AgentTypes";
 import { WorkflowContext } from "@/context/WorkflowContext";
+import { UserDetailContext } from "@/context/UserDetailContext";
+import { canAccessFeature, getUserPlanCode, notifyFeatureLocked } from "@/lib/planAccess";
+import PlanUpgradeModal from "@/components/plans/PlanUpgradeModal";
 import { diffSchemas } from "@/lib/schemaDiff";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -23,15 +27,35 @@ import {
 interface Props {
   agentDetail?: Agent;
   onVersionChange?: (version: number) => void;
+  activePlanFeatures?: string[];
 }
 
-export default function SchemaDiffDialog({ agentDetail, onVersionChange }: Props) {
+export default function SchemaDiffDialog({
+  agentDetail,
+  onVersionChange,
+  activePlanFeatures,
+}: Props) {
   const { addedNodes, nodeEdges } = useContext(WorkflowContext);
+  const { userDetails } = useContext(UserDetailContext);
+  const { has } = useAuth();
   const [open, setOpen] = useState(false);
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [selectedId, setSelectedId] = useState<string>("");
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+
+  const userPlan = getUserPlanCode(userDetails, has);
+  const isAllowed = canAccessFeature("schema_diff", userPlan, activePlanFeatures);
+
+  const handleOpenChange = (next: boolean) => {
+    if (next && !isAllowed) {
+      notifyFeatureLocked("schema_diff", userPlan);
+      setShowUpgradeModal(true);
+      return;
+    }
+    setOpen(next);
+  };
 
   const agentTableId = agentDetail?._id;
   const snapshots = useQuery(
@@ -102,7 +126,8 @@ export default function SchemaDiffDialog({ agentDetail, onVersionChange }: Props
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button
           type="button"
@@ -111,8 +136,17 @@ export default function SchemaDiffDialog({ agentDetail, onVersionChange }: Props
           className="h-8 px-2.5 text-xs gap-1.5 cursor-pointer"
           title="Schema Diff & Migration SQL"
         >
-          <GitCompareArrows className="h-3.5 w-3.5" />
+          {isAllowed ? (
+            <GitCompareArrows className="h-3.5 w-3.5" />
+          ) : (
+            <Lock className="h-3.5 w-3.5 text-amber-400" />
+          )}
           <span className="hidden md:inline">Diff</span>
+          {!isAllowed && (
+            <Badge className="bg-amber-400 text-black text-[9px] px-1 py-0 font-bold font-mono">
+              PRO
+            </Badge>
+          )}
         </Button>
       </DialogTrigger>
 
@@ -226,5 +260,12 @@ export default function SchemaDiffDialog({ agentDetail, onVersionChange }: Props
         )}
       </DialogContent>
     </Dialog>
+    <PlanUpgradeModal
+      open={showUpgradeModal}
+      onOpenChange={setShowUpgradeModal}
+      featureKey="schema_diff"
+      currentPlan={userPlan}
+    />
+    </>
   );
 }

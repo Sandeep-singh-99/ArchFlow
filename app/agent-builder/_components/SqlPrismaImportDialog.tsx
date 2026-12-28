@@ -2,9 +2,13 @@
 
 import React, { useContext, useMemo, useState } from "react";
 import { useReactFlow, type Node } from "@xyflow/react";
-import { FileCode2, Sparkles } from "lucide-react";
+import { FileCode2, Lock, Sparkles } from "lucide-react";
+import { useAuth } from "@clerk/nextjs";
 import { toast } from "sonner";
 import { WorkflowContext } from "@/context/WorkflowContext";
+import { UserDetailContext } from "@/context/UserDetailContext";
+import { canAccessFeature, getUserPlanCode, notifyFeatureLocked } from "@/lib/planAccess";
+import PlanUpgradeModal from "@/components/plans/PlanUpgradeModal";
 import { parseSqlOrPrismaToReactFlow } from "@/lib/sqlPrismaParser";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -18,13 +22,32 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
-export default function SqlPrismaImportDialog() {
+interface Props {
+  activePlanFeatures?: string[];
+}
+
+export default function SqlPrismaImportDialog({ activePlanFeatures }: Props) {
   const { addedNodes, setAddedNodes, nodeEdges, setNodeEdges } =
     useContext(WorkflowContext);
+  const { userDetails } = useContext(UserDetailContext);
+  const { has } = useAuth();
   const { fitView } = useReactFlow();
   const [open, setOpen] = useState(false);
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [input, setInput] = useState("");
   const [mode, setMode] = useState<"replace" | "append">("append");
+
+  const userPlan = getUserPlanCode(userDetails, has);
+  const isAllowed = canAccessFeature("sql_prisma_import", userPlan, activePlanFeatures);
+
+  const handleOpenChange = (next: boolean) => {
+    if (next && !isAllowed) {
+      notifyFeatureLocked("sql_prisma_import", userPlan);
+      setShowUpgradeModal(true);
+      return;
+    }
+    setOpen(next);
+  };
 
   const preview = useMemo(() => {
     if (!input.trim()) return null;
@@ -65,7 +88,8 @@ export default function SqlPrismaImportDialog() {
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button
           type="button"
@@ -74,8 +98,17 @@ export default function SqlPrismaImportDialog() {
           className="h-8 px-2.5 text-xs gap-1.5 cursor-pointer"
           title="Import SQL DDL or Prisma Schema"
         >
-          <FileCode2 className="h-3.5 w-3.5" />
+          {isAllowed ? (
+            <FileCode2 className="h-3.5 w-3.5" />
+          ) : (
+            <Lock className="h-3.5 w-3.5 text-amber-400" />
+          )}
           <span className="hidden md:inline">Import SQL</span>
+          {!isAllowed && (
+            <Badge className="bg-amber-400 text-black text-[9px] px-1 py-0 font-bold font-mono">
+              PRO
+            </Badge>
+          )}
         </Button>
       </DialogTrigger>
 
@@ -151,5 +184,12 @@ export default function SqlPrismaImportDialog() {
         </div>
       </DialogContent>
     </Dialog>
+    <PlanUpgradeModal
+      open={showUpgradeModal}
+      onOpenChange={setShowUpgradeModal}
+      featureKey="sql_prisma_import"
+      currentPlan={userPlan}
+    />
+    </>
   );
 }

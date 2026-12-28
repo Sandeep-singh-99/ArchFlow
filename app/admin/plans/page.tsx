@@ -43,6 +43,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
+import { matchPlanFeature } from "@/lib/planAccess";
 
 interface PlanFormData {
   id?: Id<"PlanTable">;
@@ -73,38 +74,14 @@ const COMPARISON_FEATURES: { label: string; ai?: boolean }[] = [
   { label: "CASCADE Drop Simulator" },
   { label: "Import & Export Mermaid" },
   { label: "Share Architecture Preview" },
+  { label: "Schema Health & Live Linter" },
+  { label: "Schema Diff & SQL Migration Generator" },
+  { label: "Import SQL DDL & Prisma Schemas" },
   { label: "AI Auto-Connect & Cardinality", ai: true },
 ];
 
 /** Flexible matcher for comparison features, including backward compatibility */
-const matchFeature = (feature: string, targetLabel: string): boolean => {
-  const f = feature.toLowerCase().trim();
-  const t = targetLabel.toLowerCase().trim();
-  if (f.includes(t) || t.includes(f.replace(" (full access)", ""))) return true;
-  // Backward compatibility for DDL Export rename
-  if (
-    t.includes("sql") &&
-    t.includes("nosql") &&
-    (f.includes("postgresql") || f.includes("mysql") || (f.includes("sql") && f.includes("nosql")))
-  ) {
-    return true;
-  }
-  // Backward compatibility for Mermaid / Prisma rename
-  if (
-    t.includes("mermaid") &&
-    (f.includes("mermaid") || f.includes("prisma") || f.includes("sqlite"))
-  ) {
-    return true;
-  }
-  // Backward compatibility for Share feature
-  if (t.includes("share") && f.includes("share")) {
-    return true;
-  }
-  if (t.includes("auto-connect") && (f.includes("auto-connect") || f.includes("copilot") || f.includes("cardinality"))) {
-    return true;
-  }
-  return false;
-};
+const matchFeature = matchPlanFeature;
 
 const DEFAULT_FORM: PlanFormData = {
   name: "",

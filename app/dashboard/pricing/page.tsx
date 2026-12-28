@@ -27,6 +27,7 @@ import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { UserDetailContext } from "@/context/UserDetailContext";
 import { getActiveSubscription } from "@/lib/subscription";
+import { matchPlanFeature } from "@/lib/planAccess";
 import { loadRazorpayScript, RazorpayCheckoutOptions } from "@/lib/razorpayClient";
 
 type PaymentResponse = Parameters<RazorpayCheckoutOptions["handler"]>[0];
@@ -90,32 +91,7 @@ function getExpiryUrgency(dateStr: string, asOf: number): { label: string; isUrg
 }
 
 // Flexible matcher for comparison features with backward compatibility
-function matchFeature(feature: string, targetLabel: string): boolean {
-  const f = feature.toLowerCase().trim();
-  const t = targetLabel.toLowerCase().trim();
-  if (!f) return false;
-  if (f.includes(t) || t.includes(f.replace(" (full access)", ""))) return true;
-  if (
-    t.includes("sql") &&
-    t.includes("nosql") &&
-    (f.includes("postgresql") || f.includes("mysql") || (f.includes("sql") && f.includes("nosql")))
-  ) {
-    return true;
-  }
-  if (
-    t.includes("mermaid") &&
-    (f.includes("mermaid") || f.includes("prisma") || f.includes("sqlite"))
-  ) {
-    return true;
-  }
-  if (t.includes("share") && f.includes("share")) {
-    return true;
-  }
-  if (t.includes("auto-connect") && (f.includes("auto-connect") || f.includes("copilot") || f.includes("cardinality"))) {
-    return true;
-  }
-  return false;
-}
+const matchFeature = matchPlanFeature;
 
 export default function PricingPage() {
   const { user } = useUser();
@@ -310,6 +286,9 @@ export default function PricingPage() {
     { label: "CASCADE Drop Simulator" },
     { label: "Import & Export Mermaid" },
     { label: "Share Architecture Preview" },
+    { label: "Schema Health & Live Linter" },
+    { label: "Schema Diff & SQL Migration Generator" },
+    { label: "Import SQL DDL & Prisma Schemas" },
     { label: "AI Auto-Connect & Cardinality", ai: true },
   ];
 
