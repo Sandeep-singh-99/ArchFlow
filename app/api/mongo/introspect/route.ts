@@ -1,7 +1,11 @@
 import { Resolver } from "node:dns/promises";
-import { auth } from "@clerk/nextjs/server";
 import { MongoClient } from "mongodb";
 import { z } from "zod";
+import {
+  assertPublicResolvedHost,
+  SENSITIVE_FIELD_PROJECTION,
+} from "@/lib/dbSecurity";
+import { verifyLiveDbAccess } from "@/lib/liveDbAuth";
 import {
   buildMongoGraph,
   validateMongoConnectionUrl,
@@ -22,7 +26,11 @@ const RequestSchema = z.object({
 function jsonError(error: string, status: number, extraHeaders?: Record<string, string>) {
   return new Response(JSON.stringify({ error }), {
     status,
-    headers: { "Content-Type": "application/json", ...extraHeaders },
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      ...extraHeaders,
+    },
   });
 }
 
@@ -56,6 +64,8 @@ async function resolveSrvWithPublicDns(srvUrl: string): Promise<string | null> {
 
   for (const rec of srvRecords) {
     if (isBlockedResolvedHost(rec.name)) return null;
+    const hostCheck = await assertPublicResolvedHost(rec.name);
+    if (!hostCheck.ok) return null;
   }
 
   const hosts = srvRecords.map((r) => `${r.name}:${r.port}`).join(",");
@@ -101,10 +111,11 @@ function toSafeMongoErrorMessage(err: unknown): string {
 }
 
 export async function POST(req: Request) {
-  const { userId } = await auth();
-  if (!userId) {
-    return jsonError("Unauthorized", 401);
+  const access = await verifyLiveDbAccess();
+  if (!access.ok) {
+    return jsonError(access.error, access.status);
   }
+  const { userId } = access;
 
   const rate = checkRateLimit(`mongo-introspect:${userId}`, 15, 60_000);
   if (!rate.allowed) {
@@ -130,6 +141,14 @@ export async function POST(req: Request) {
   const validated = validateMongoConnectionUrl(parsed.data.connectionString);
   if (!validated.ok) {
     return jsonError(validated.error, 400);
+  }
+
+  // Optional strict allowlist: restrict validated.host to .mongodb.net if you only allow Atlas.
+  if (!validated.url.startsWith("mongodb+srv://")) {
+    const hostCheck = await assertPublicResolvedHost(validated.host);
+    if (!hostCheck.ok) {
+      return jsonError(hostCheck.error, 400);
+    }
   }
 
   const clientOptions = {
@@ -171,7 +190,11 @@ export async function POST(req: Request) {
         };
 
         const [sampleDocs, indexes] = await Promise.all([
-          col.find({}, { maxTimeMS: 4000 }).limit(SAMPLE_SIZE).toArray().catch(() => []),
+          col
+            .find({}, { maxTimeMS: 4000, projection: SENSITIVE_FIELD_PROJECTION })
+            .limit(SAMPLE_SIZE)
+            .toArray()
+            .catch(() => []),
           col.indexes().catch(() => []),
         ]);
 
@@ -193,7 +216,10 @@ export async function POST(req: Request) {
         truncated: listed.length > MAX_COLLECTIONS,
         ...graph,
       }),
-      { status: 200, headers: { "Content-Type": "application/json" } }
+      {
+        status: 200,
+        headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+      }
     );
   } catch (err) {
     return jsonError(toSafeMongoErrorMessage(err), 502);

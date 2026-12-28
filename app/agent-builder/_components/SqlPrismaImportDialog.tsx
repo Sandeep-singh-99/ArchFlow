@@ -376,7 +376,7 @@ export default function SqlPrismaImportDialog({ activePlanFeatures }: Props) {
               </div>
               <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                 <ShieldCheck className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
-                <span>Read-only metadata scan. Your connection string is never stored.</span>
+                <span>Read-only metadata scan — use a read-only DB role. Your connection string is never stored.</span>
               </p>
             </div>
 

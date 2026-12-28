@@ -91,6 +91,22 @@ export function validateMongoConnectionUrl(raw: string): UrlValidationResult {
     }
   }
 
+  const queryPart = afterSlash.includes("?") ? afterSlash.slice(afterSlash.indexOf("?") + 1) : "";
+  const params = new URLSearchParams(queryPart);
+  for (const [rawKey, rawVal] of params.entries()) {
+    const k = rawKey.toLowerCase();
+    const v = rawVal.toLowerCase();
+    if (
+      ((k === "tls" || k === "ssl") && v === "false") ||
+      ((k === "tlsinsecure" ||
+        k === "tlsallowinvalidcertificates" ||
+        k === "tlsallowinvalidhostnames") &&
+        v === "true")
+    ) {
+      return { ok: false, error: "Insecure TLS options (tls=false / tlsInsecure=true) are not allowed." };
+    }
+  }
+
   return { ok: true, url: trimmed, host: hosts[0], database };
 }
 

@@ -1,6 +1,7 @@
-import { auth } from "@clerk/nextjs/server";
 import { neon } from "@neondatabase/serverless";
 import { z } from "zod";
+import { assertPublicResolvedHost } from "@/lib/dbSecurity";
+import { verifyLiveDbAccess } from "@/lib/liveDbAuth";
 import {
   buildGraphFromIntrospection,
   validateNeonConnectionUrl,
@@ -126,7 +127,11 @@ const CUSTOM_TYPES_QUERY = `
 function jsonError(error: string, status: number, extraHeaders?: Record<string, string>) {
   return new Response(JSON.stringify({ error }), {
     status,
-    headers: { "Content-Type": "application/json", ...extraHeaders },
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      ...extraHeaders,
+    },
   });
 }
 
@@ -148,10 +153,11 @@ function toSafeDbErrorMessage(err: unknown): string {
 }
 
 export async function POST(req: Request) {
-  const { userId } = await auth();
-  if (!userId) {
-    return jsonError("Unauthorized", 401);
+  const access = await verifyLiveDbAccess();
+  if (!access.ok) {
+    return jsonError(access.error, access.status);
   }
+  const { userId } = access;
 
   const rate = checkRateLimit(`neon-introspect:${userId}`, 15, 60_000);
   if (!rate.allowed) {
@@ -177,6 +183,12 @@ export async function POST(req: Request) {
   const validated = validateNeonConnectionUrl(parsed.data.connectionString);
   if (!validated.ok) {
     return jsonError(validated.error, 400);
+  }
+
+  // Optional strict allowlist: restrict validated.host to .neon.tech if you only allow Neon Cloud.
+  const hostCheck = await assertPublicResolvedHost(validated.host);
+  if (!hostCheck.ok) {
+    return jsonError(hostCheck.error, 400);
   }
 
   try {
@@ -207,7 +219,10 @@ export async function POST(req: Request) {
         host: validated.host,
         ...graph,
       }),
-      { status: 200, headers: { "Content-Type": "application/json" } }
+      {
+        status: 200,
+        headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+      }
     );
   } catch (err) {
     return jsonError(toSafeDbErrorMessage(err), 502);

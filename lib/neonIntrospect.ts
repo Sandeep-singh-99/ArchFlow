@@ -105,7 +105,17 @@ export function validateNeonConnectionUrl(raw: string): UrlValidationResult {
     return { ok: false, error: "Connection string is missing a database name." };
   }
 
-  if (!parsed.searchParams.has("sslmode")) {
+  let hasSslMode = false;
+  for (const [rawKey, rawVal] of parsed.searchParams.entries()) {
+    if (rawKey.toLowerCase() === "sslmode") {
+      hasSslMode = true;
+      const sslMode = rawVal.toLowerCase();
+      if (sslMode === "disable" || sslMode === "allow" || sslMode === "prefer") {
+        return { ok: false, error: "Insecure sslmode is not allowed. Use sslmode=require." };
+      }
+    }
+  }
+  if (!hasSslMode) {
     parsed.searchParams.set("sslmode", "require");
   }
 

@@ -227,7 +227,7 @@ export default function MongoImportDialog({ activePlanFeatures }: Props) {
               </div>
               <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                 <ShieldCheck className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
-                <span>Read-only type inference. Document values and connection URIs are never stored.</span>
+                <span>Read-only type inference — use a read-only DB user and restrict Atlas IP access. URIs and values are never stored.</span>
               </p>
             </div>
 
