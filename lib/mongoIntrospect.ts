@@ -202,6 +202,8 @@ export function inferFieldsFromCollection(
   return fields;
 }
 
+const USER_COLLECTION_ALIASES = ["users", "user", "auths", "auth", "accounts", "account", "members", "member", "profiles", "profile"];
+
 function lookupCollection(baseRaw: string, nameMap: Map<string, string>): string | null {
   const base = baseRaw.toLowerCase().replace(/[^a-z0-9_]/g, "");
   if (!base) return null;
@@ -221,6 +223,12 @@ function lookupCollection(baseRaw: string, nameMap: Map<string, string>): string
   ];
   for (const c of candidates) {
     if (c && nameMap.has(c)) return nameMap.get(c)!;
+  }
+  // Fall back to common user/auth collection names when a DB names its user model "auths", "accounts", etc.
+  if (["user", "owner", "author", "customer", "buyer", "seller", "creator", "member", "account"].includes(compact)) {
+    for (const alias of USER_COLLECTION_ALIASES) {
+      if (nameMap.has(alias)) return nameMap.get(alias)!;
+    }
   }
   return null;
 }
