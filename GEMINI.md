@@ -12,6 +12,7 @@
 - **Backend & Cloud Database:** Convex v1.28.2 (Real-time reactive serverless backend)
 - **Authentication:** Clerk (`@clerk/nextjs` v6.34.5) with server middleware / route protection in `proxy.ts`
 - **Payments & Subscriptions:** Razorpay client SDK (`lib/razorpayClient.ts`) with Next.js API order creation & webhook verification
+- **Database Introspection Drivers:** `@neondatabase/serverless` (Neon PostgreSQL HTTP), `mongodb` (official Node driver for NoSQL introspection)
 - **Code Export & Syntax:** Shiki v3.15.0, custom DDL generators for PostgreSQL, MySQL, SQLite, Prisma, and MongoDB
 - **Security & Inspection:** Arcjet (`@arcjet/next`, `@arcjet/inspect`)
 
@@ -62,17 +63,20 @@ Plan permissions, quotas, and feature flags are centralized in `lib/planAccess.t
 | Plan Code | Name | Project Quota | Included Features |
 | :--- | :--- | :---: | :--- |
 | `free` | Hobbyist Free | **1** | React Flow Visual Canvas, Export SQL & NoSQL DDL |
-| `pro` | Pro Architect | **15** | All Free + Multi-Domain Grouping, CASCADE Drop Simulator, Import & Export Mermaid |
-| `ai` | AI Architect Pro | **Unlimited (9999)** | All Pro + AI Prompt-to-Schema Copilot, Live Agent Chat & Tool Execution |
+| `pro` | Pro Architect | **15** | All Free + Multi-Domain Grouping, CASCADE Drop Simulator, Import & Export Mermaid, Share Preview, Schema Health, Schema Diff, Import SQL/Prisma, **Connect Live DB (Neon & MongoDB)** |
+| `ai` | AI Architect Pro | **Unlimited (9999)** | All Pro + AI Auto-Connect & Cardinality, AI Prompt-to-Schema Copilot, Live Agent Chat |
 
-### 2. The 7 Canonical Studio Features
-1. `visual_canvas`: React Flow Visual Canvas (Free, Pro, AI)
-2. `sql_nosql_export`: Export SQL & NoSQL DDL (Free, Pro, AI)
-3. `domain_grouping`: Multi-Domain Grouping & Subgraph Boundaries (Pro, AI)
-4. `cascade_simulator`: CASCADE Drop Impact Simulator (Pro, AI)
-5. `mermaid_import_export`: Import & Export Mermaid Diagrams (Pro, AI)
-6. `ai_copilot`: AI Prompt-to-Schema Copilot (AI only)
-7. `ai_execution`: AI Agent Chat & Live Tool Execution (AI only)
+### 2. Canonical Studio Features (key ones in `lib/planAccess.tsx`)
+- `visual_canvas` (Free, Pro, AI)
+- `export_ddl` (Free, Pro, AI)
+- `domain_grouping`, `cascade_simulator`, `mermaid_tools`, `share_project`, `schema_health`, `schema_diff`, `sql_prisma_import` (Pro, AI)
+- `live_db_sync` — **Connect Live DB (Neon & MongoDB)** (Pro, AI; single combined entitlement for both SQL Neon and NoSQL MongoDB introspection)
+- `ai_copilot`, `ai_agent_chat` (AI only)
+
+### 3. Live DB Introspection Notes (Important)
+- **Neon DB (`POST /api/neon/introspect`):** Shown in SQL Relational projects (`SqlPrismaImportDialog` → *Connect Neon DB* tab). Fetches tables, exact column types (`NUMERIC(p,s)`, arrays, custom types), PK/FK/UNIQUE constraints with `ON DELETE` rules, and Postgres `ENUM` / `DOMAIN` / `COMPOSITE` types as `SqlEnumNode`. Uses `json_agg` (and `normalizeTypeValues`) so enum values are always real `string[]` arrays.
+- **MongoDB (`POST /api/mongo/introspect`):** Shown **only** in NoSQL Document projects (`MongoImportDialog`). Hard-capped at **60 collections** / **20 sampled docs/collection** with an **8s** timeout; infers field types from `$jsonSchema` validators + sample docs, links `ObjectId`/`String`/nested array refs (with `userId → auths` alias fallback), and extracts enum/embedded object `SqlEnumNode`s. Includes `resolveSrvWithPublicDns` fallback (`1.1.1.1`/`8.8.8.8`) when OS DNS blocks SRV lookups.
+- **Security Rules:** Both routes enforce Clerk auth + server-side `PRO`/`AI` verification (`lib/liveDbAuth.ts`), `Cache-Control: no-store`, rate limiting (`15 req/min/user`), case-insensitive TLS checks (no `sslmode=disable|allow|prefer`, `tls=false`, `tlsInsecure=true`), DNS/IP SSRF blocking (`lib/dbSecurity.ts`), and MongoDB `SENSITIVE_FIELD_PROJECTION`. Never log or store connection URIs; always advise **read-only** DB users.
 
 ### 3. Gating & Notification Rules
 - Always check permission using `canAccessFeature(featureKey, userPlan)` before opening gated dialogs, drawers, or tools.
@@ -174,4 +178,5 @@ Before completing or committing any modification, agents MUST verify:
 - 🚫 **DO NOT introduce `any` types in new code.** Existing debt should not be increased.
 - 🚫 **DO NOT delete or break Convex database indices** (`by_email`, `by_role`, `by_status`, etc.) without migrating dependant queries.
 - 🚫 **DO NOT bypass Clerk route authentication** in `proxy.ts` / middleware without explicit user consent.
+- 🚫 **DO NOT persist, log, or reflect live DB connection URIs** (Neon or MongoDB) in Convex, `localStorage`, error responses, or console logs. Keep introspection routes stateless with `Cache-Control: no-store`, DNS/IP SSRF blocking (`lib/dbSecurity.ts`), and server-side `live_db_sync` entitlement checks (`lib/liveDbAuth.ts`).
 - 🚫 **DO NOT delete existing comments or documentation** unless explicitly instructed by the user.

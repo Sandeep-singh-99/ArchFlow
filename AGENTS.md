@@ -14,9 +14,11 @@ This repository follows the workspace rules defined in [GEMINI.md](file:///d:/Co
 ### Subscription & Quota Guardrails
 - **3 Tiers:**
   - `free`: 1 project max, 2 features (Visual Canvas, SQL/NoSQL DDL export).
-  - `pro`: 15 projects max, unlocks Multi-Domain containers, CASCADE Drop Simulator, Mermaid.
-  - `ai`: Unlimited projects, unlocks AI Copilot and live studio agent tools.
+  - `pro`: 15 projects max, unlocks Multi-Domain containers, CASCADE Drop Simulator, Mermaid, Share Preview, Schema Health/Diff, SQL/Prisma Import, and **Connect Live DB (Neon & MongoDB)** (`live_db_sync`).
+  - `ai`: Unlimited projects, unlocks AI Copilot, AI Auto-Connect, and live studio agent tools.
 - Feature gating logic must always use `canAccessFeature(featureKey, planCode)` in [`lib/planAccess.tsx`](file:///d:/Coding/Web_Dev/major_projects/ai-agent-builder-platform/lib/planAccess.tsx).
+- Live DB introspection routes (`/api/neon/introspect`, `/api/mongo/introspect`) must enforce `verifyLiveDbAccess()` ([`lib/liveDbAuth.ts`](file:///d:/Coding/Web_Dev/major_projects/ai-agent-builder-platform/lib/liveDbAuth.ts)), `assertPublicResolvedHost()` ([`lib/dbSecurity.ts`](file:///d:/Coding/Web_Dev/major_projects/ai-agent-builder-platform/lib/dbSecurity.ts)), `Cache-Control: no-store`, and strict TLS; never store or log connection URIs.
+- **MongoDB** (`MongoImportDialog`) is shown **only** on NoSQL Document projects; **SQL / Prisma & Neon DB** (`SqlPrismaImportDialog`) only on SQL Relational projects. Current limits: MongoDB caps at **60 collections** / **20 docs/collection**, **8s** timeout; Neon has no hard table cap yet.
 - When a locked feature is triggered, use `notifyFeatureLocked(featureKey, planCode)` with `components/plans/LockedFeatureToast.tsx`.
 - Convex mutations in `convex/agent.ts` must enforce server-side quota checks.
 

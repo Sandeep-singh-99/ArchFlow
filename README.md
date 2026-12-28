@@ -41,7 +41,11 @@ Public links are available on Pro and AI plans. **Disable sharing** stops future
 - **Connect relationships at the column level.** Wire primary and foreign keys directly and display one-to-one, one-to-many, many-to-one, or many-to-many cardinality with crow’s-foot markers.
 - **Organize large schemas.** Group entities into color-coded domain containers such as Auth, Billing, and Orders. Move related entities together, annotate the canvas with notes and text, and share a read-only project preview.
 - **Preview the impact of a drop.** Trace incoming and outgoing foreign keys, follow transitive dependencies, and flag views that reference affected tables. The CASCADE simulator highlights affected entities, explains the risk as safe, moderate, or high, and previews PostgreSQL, MySQL, or MongoDB commands.
-- **Export code and diagrams.** Generate PostgreSQL, MySQL, or SQLite DDL, Prisma schema definitions, and MongoDB shell scripts with collection validation rules. Import or export Mermaid ER diagrams and export PNG or SVG images for design reviews and documentation.
+- **Export code and diagrams.** Generate PostgreSQL, MySQL, or SQLite DDL, Prisma schema definitions, and MongoDB shell scripts with collection validation rules. Import or export Mermaid ER diagrams (including `enum`, `domain`, and `composite` types) and export PNG or SVG images for design reviews and documentation.
+- **Import from code or live databases (Pro / AI).**
+  - **SQL / Prisma Import (SQL projects):** Paste `CREATE TABLE`, `CREATE TYPE ... AS ENUM`, `CREATE DOMAIN`, composite types, or Prisma `model`/`enum` blocks directly into the canvas.
+  - **Connect Neon DB (SQL projects):** Stateless `POST /api/neon/introspect` fetches tables, exact column types (`NUMERIC(p,s)`, arrays, custom types), primary/foreign keys with `ON DELETE` rules, and Postgres `ENUM` / `DOMAIN` / `COMPOSITE` types as `SqlEnumNode`.
+  - **Connect MongoDB (NoSQL projects only):** Stateless `POST /api/mongo/introspect` inspects up to **60 collections** (sampling **20 docs/collection**, **8s** timeout), merges `$jsonSchema` validators with inferred BSON types, links references (including `String` IDs, nested array refs, and `userId → auths` aliases), and extracts enum/embedded object nodes.
 - **Draft or extend a schema with AI.** Use a natural-language prompt to propose entities, columns, keys, and relationships. Gemini and LangGraph power the Auto-Connect workflow, which previews proposed changes on the canvas for review before applying them. Studio Chat provides a separate way to discuss the design and use schema tools.
 
 ## System design
@@ -71,7 +75,8 @@ The canvas graph connects these workflows. An enum or foreign key added in the e
 
 - **Use the graph for both editing and analysis.** Typed nodes represent schema elements, while edges retain the field handles that identify the participating columns. The simulator follows dependency edges with cycle protection, and the export tools use the same canvas data.
 - **Separate editing from persistence.** Next.js and React handle the studio and its controls. Convex stores projects and schema graphs and serves reactive data to the dashboard and studio. Clerk provides sign-in.
-- **Enforce product limits on the server.** The Free tier includes one project, the visual canvas, and database export. Pro adds a 15-project allowance, domain grouping, cascade previews, and Mermaid. The AI tier adds the Copilot and Studio Chat, with a default allowance of 9,999 projects. The UI uses shared feature rules, and Convex checks project limits when users create or duplicate projects.
+- **Enforce product limits on the server.** The Free tier includes one project, the visual canvas, and database export. Pro adds a 15-project allowance, domain grouping, cascade previews, Mermaid, Schema Health/Diff, SQL/Prisma import, and **Connect Live DB (Neon & MongoDB)** (`live_db_sync`). The AI tier adds the Copilot and AI Auto-Connect, with a default allowance of 9,999 projects. Both Convex project mutations and live DB introspection API routes enforce entitlements server-side.
+- **Live DB security guardrails.** Connection strings are **never stored or logged**. `/api/neon/introspect` and `/api/mongo/introspect` enforce Clerk auth + server-side `PRO`/`AI` verification (`lib/liveDbAuth.ts`), `Cache-Control: no-store`, rate limiting (`15 req/min/user`), case-insensitive TLS enforcement (rejecting `sslmode=disable|allow|prefer`, `tls=false`, `tlsInsecure=true`), DNS-resolved private/loopback IPv4/IPv6 SSRF blocking (`lib/dbSecurity.ts`), and MongoDB `SENSITIVE_FIELD_PROJECTION` excluding passwords/tokens/secrets server-side. Users should always pass a **read-only** database user URI and restrict Atlas IP access.
 - **Verify payments before updating access.** Next.js creates Razorpay orders and uses HMAC-SHA256 to verify payment and webhook signatures. Convex records payments and updates plan access. The billing dashboard shows monthly and yearly access terms, promotional pricing, payment status and transaction IDs, and plan expiry. The admin area manages plans, users, feedback, analytics, and earnings.
 
 ## Technology stack
@@ -147,7 +152,7 @@ npm run build
 │   │   ├── _components/           # Studio tools, header, chat drawer, CascadeSimulatorDialog
 │   │   ├── _customNodes/          # React Flow custom SQL & NoSQL table nodes
 │   │   └── _customEdges/          # ER relationship edges & cardinality markers
-│   ├── api/                       # API route handlers (AI chat, Razorpay checkout & webhook)
+│   ├── api/                       # API route handlers (AI, Neon/Mongo introspect, Razorpay, share)
 │   ├── dashboard/                 # Projects dashboard & template selector
 │   │   └── pricing/               # Subscription tiers & Razorpay checkout
 │   ├── globals.css                # Tailwind CSS 4 theme variables
@@ -160,11 +165,16 @@ npm run build
 │   └── ui/                        # Reusable Radix UI primitives
 ├── context/                       # React contexts (WorkflowContext, UserDetailContext)
 ├── convex/                        # Convex reactive mutations, queries, actions & schema.ts
-├── lib/                           # Core utilities, autoLayout, exporters (SQL, NoSQL, Mermaid)
+├── lib/                           # Core utilities, autoLayout, exporters & introspectors
 │   ├── ai/                        # LangGraph AI agent orchestration
+│   ├── dbSecurity.ts              # DNS/IP SSRF blocking & MongoDB sensitive-field projection
+│   ├── liveDbAuth.ts              # Server-side PRO/AI check for live DB introspection routes
+│   ├── mongoIntrospect.ts         # MongoDB URI validation, schema/ref/enum inference
+│   ├── neonIntrospect.ts          # Neon Postgres URI validation & information_schema graph builder
 │   ├── planAccess.tsx             # Canonical subscription tiers, feature flags & quotas
 │   ├── razorpayClient.ts          # Razorpay SDK loader & types
 │   ├── schemaClassifier.ts        # SQL vs NoSQL schema detector
-│   └── sqlDdlExporter.ts          # Relational DDL exporter
+│   ├── sqlDdlExporter.ts          # Relational DDL exporter
+│   └── sqlPrismaParser.ts         # SQL DDL / Prisma schema parser (tables, enums, domains, composites)
 └── types/                         # Shared TypeScript interfaces (AgentTypes.tsx)
 ```
