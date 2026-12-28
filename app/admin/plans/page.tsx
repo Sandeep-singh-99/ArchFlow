@@ -77,7 +77,7 @@ const COMPARISON_FEATURES: { label: string; ai?: boolean }[] = [
   { label: "Schema Health & Live Linter" },
   { label: "Schema Diff & SQL Migration Generator" },
   { label: "Import SQL DDL & Prisma Schemas" },
-  { label: "Connect Neon DB & Schema Sync" },
+  { label: "Connect Live DB (Neon & MongoDB)" },
   { label: "AI Auto-Connect & Cardinality", ai: true },
 ];
 

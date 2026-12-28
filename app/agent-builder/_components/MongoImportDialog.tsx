@@ -65,12 +65,11 @@ export default function MongoImportDialog({ activePlanFeatures }: Props) {
   const [preview, setPreview] = useState<MongoPreview | null>(null);
 
   const userPlan = getUserPlanCode(userDetails, has);
-  // shortcut: reuses neon_db_sync PRO entitlement; split into mongo_db_sync if priced separately.
-  const isAllowed = canAccessFeature("neon_db_sync", userPlan, activePlanFeatures);
+  const isAllowed = canAccessFeature("live_db_sync", userPlan, activePlanFeatures);
 
   const handleOpenChange = (next: boolean) => {
     if (next && !isAllowed) {
-      notifyFeatureLocked("neon_db_sync", userPlan);
+      notifyFeatureLocked("live_db_sync", userPlan);
       setShowUpgradeModal(true);
       return;
     }
@@ -308,7 +307,7 @@ export default function MongoImportDialog({ activePlanFeatures }: Props) {
       <PlanUpgradeModal
         open={showUpgradeModal}
         onOpenChange={setShowUpgradeModal}
-        featureKey="neon_db_sync"
+        featureKey="live_db_sync"
         currentPlan={userPlan}
       />
     </>

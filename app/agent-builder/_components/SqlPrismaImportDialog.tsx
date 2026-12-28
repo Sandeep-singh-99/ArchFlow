@@ -74,9 +74,9 @@ export default function SqlPrismaImportDialog({ activePlanFeatures }: Props) {
 
   const userPlan = getUserPlanCode(userDetails, has);
   const isSqlAllowed = canAccessFeature("sql_prisma_import", userPlan, activePlanFeatures);
-  const isNeonAllowed = canAccessFeature("neon_db_sync", userPlan, activePlanFeatures);
+  const isNeonAllowed = canAccessFeature("live_db_sync", userPlan, activePlanFeatures);
   const isAllowed = isSqlAllowed || isNeonAllowed;
-  const [lockedFeatureKey, setLockedFeatureKey] = useState<"sql_prisma_import" | "neon_db_sync">("sql_prisma_import");
+  const [lockedFeatureKey, setLockedFeatureKey] = useState<"sql_prisma_import" | "live_db_sync">("sql_prisma_import");
 
   const handleOpenChange = (next: boolean) => {
     if (next && !isAllowed) {
@@ -93,8 +93,8 @@ export default function SqlPrismaImportDialog({ activePlanFeatures }: Props) {
 
   const handleTabChange = (next: string) => {
     if (next === "neon" && !isNeonAllowed) {
-      setLockedFeatureKey("neon_db_sync");
-      notifyFeatureLocked("neon_db_sync", userPlan);
+      setLockedFeatureKey("live_db_sync");
+      notifyFeatureLocked("live_db_sync", userPlan);
       setShowUpgradeModal(true);
       return;
     }

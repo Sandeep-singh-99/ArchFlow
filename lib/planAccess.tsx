@@ -21,7 +21,7 @@ export type FeatureKey =
   | "schema_health"
   | "schema_diff"
   | "sql_prisma_import"
-  | "neon_db_sync"
+  | "live_db_sync"
   | "ai_copilot"
   | "ai_agent_chat";
 
@@ -105,11 +105,11 @@ export const CANONICAL_FEATURES: Record<FeatureKey, FeatureMeta> = {
     requiredPlan: "pro",
     badge: "PRO",
   },
-  neon_db_sync: {
-    key: "neon_db_sync",
-    label: "Connect Neon DB & Schema Sync",
-    shortName: "Neon DB Sync",
-    description: "Introspect live Neon PostgreSQL tables, foreign keys, enums, and custom types into visual diagrams.",
+  live_db_sync: {
+    key: "live_db_sync",
+    label: "Connect Live DB (Neon & MongoDB)",
+    shortName: "Live DB Sync",
+    description: "Introspect live Neon PostgreSQL and MongoDB databases to visualize tables, collections, enums, and relationships.",
     requiredPlan: "pro",
     badge: "PRO",
   },
@@ -234,7 +234,14 @@ export function matchPlanFeature(feature: string, targetLabel: string): boolean 
   ) {
     return true;
   }
-  if (t.includes("neon") && (f.includes("neon") || f.includes("live schema sync"))) {
+  if (
+    t.includes("live db") &&
+    (f.includes("live db") ||
+      f.includes("neon") ||
+      f.includes("mongodb") ||
+      f.includes("live schema sync") ||
+      f.includes("collection sync"))
+  ) {
     return true;
   }
   if (t.includes("auto-connect") && (f.includes("auto-connect") || f.includes("copilot") || f.includes("cardinality"))) {
