@@ -20,7 +20,11 @@ function NosqlValidationNode({ data, selected }: { data: NosqlValidationNodeData
   const collectionName = data.collectionName || "users";
   const validationLevel = data.validationLevel || "strict";
   const validationAction = data.validationAction || "error";
-  const requiredFields = data.requiredFields || ["email", "passwordHash", "status"];
+  const requiredFields: string[] = Array.isArray(data.requiredFields)
+    ? data.requiredFields
+    : typeof data.requiredFields === "string"
+      ? (data.requiredFields as string).split(",").map((s) => s.trim()).filter(Boolean)
+      : ["email", "passwordHash", "status"];
   const rulesSummary = data.rulesSummary || "email: string (regex), age: int (>= 18)";
 
   return (

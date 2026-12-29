@@ -18,7 +18,11 @@ function SqlTriggerNode({ data, selected }: { data: SqlTriggerNodeData; selected
   const triggerName = data.name || data.label || "trg_update_timestamp";
   const tableName = data.tableName || "orders";
   const timing = data.timing || "BEFORE";
-  const events = data.events || ["UPDATE"];
+  const events: string[] = Array.isArray(data.events)
+    ? data.events
+    : typeof data.events === "string"
+      ? (data.events as string).split(",").map((s) => s.trim()).filter(Boolean)
+      : ["UPDATE"];
   const functionName = data.functionName || "set_timestamp()";
 
   return (

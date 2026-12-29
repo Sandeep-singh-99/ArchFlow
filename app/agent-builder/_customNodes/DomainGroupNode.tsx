@@ -194,7 +194,7 @@ function DomainGroupNode({
 
   return (
     <div
-      className={`relative w-full h-full rounded-2xl border-2 transition-all group/domain ${
+      className={`relative w-full h-full rounded-2xl border-2 transition-colors transition-shadow group/domain ${
         theme.borderDashed
       } ${theme.bg} ${
         selected
@@ -211,8 +211,8 @@ function DomainGroupNode({
         minWidth={320}
         minHeight={220}
         isVisible={!!selected}
-        lineClassName="!border-primary/50"
-        handleClassName="!w-3 !h-3 !rounded-sm !bg-background !border-2 !border-primary"
+        lineClassName="!border-primary/60 !z-30"
+        handleClassName="!w-3.5 !h-3.5 !rounded-sm !bg-background !border-2 !border-primary !z-30"
       />
 
       {/* Domain-level handles for high-level domain relationships */}

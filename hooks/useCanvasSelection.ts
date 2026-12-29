@@ -14,6 +14,16 @@ import {
   type OnSelectionChangeParams,
 } from "@xyflow/react";
 import { toast } from "sonner";
+import { isDomainGroupNode } from "@/lib/autoLayout";
+
+function getNodeSize(node: Node, fallbackW: number, fallbackH: number) {
+  const styleW = typeof node.style?.width === "number" ? node.style.width : parseFloat(String(node.style?.width || ""));
+  const styleH = typeof node.style?.height === "number" ? node.style.height : parseFloat(String(node.style?.height || ""));
+  return {
+    w: node.measured?.width || (Number.isFinite(styleW) ? styleW : undefined) || node.width || fallbackW,
+    h: node.measured?.height || (Number.isFinite(styleH) ? styleH : undefined) || node.height || fallbackH,
+  };
+}
 
 interface UseCanvasSelectionParams {
   addedNodes: Node[];
@@ -51,28 +61,109 @@ export function useCanvasSelection({
 
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => {
+      const hasPositionChange = changes.some((c) => c.type === "position");
+      const hasResizeStartOrMove = changes.some(
+        (c) => c.type === "dimensions" && c.resizing === true
+      );
+      const hasResizeEnd = changes.some(
+        (c) => c.type === "dimensions" && c.resizing === false
+      );
+
+      if (hasResizeEnd) {
+        const next = applyNodeChanges(changes, getNodes() || []);
+        setNodes(next);
+        setAddedNodes(next);
+        debouncedAutoSave(next);
+        return;
+      }
+
       setNodes((nodesSnapshot: Node[]) =>
         applyNodeChanges(changes, nodesSnapshot || [])
       );
 
-      const hasPositionChange = changes.some((c) => c.type === "position");
-      if (!hasPositionChange) {
+      if (!hasPositionChange && !hasResizeStartOrMove) {
         setAddedNodes((nodesSnapshot: Node[]) =>
           applyNodeChanges(changes, nodesSnapshot || [])
         );
       }
     },
-    [setNodes, setAddedNodes]
+    [setNodes, setAddedNodes, getNodes, debouncedAutoSave]
   );
 
   const onNodeDragStop = useCallback(
     (_event: React.MouseEvent, node: Node) => {
-      setSelectedNode(node);
-      const currentNodes = getNodes();
+      let currentNodes = getNodes() || [];
+      let updatedDragged: Node = node;
+
+      if (!isDomainGroupNode(node)) {
+        const domainNodes = currentNodes.filter(isDomainGroupNode);
+        const currentParent = node.parentId
+          ? domainNodes.find((d) => d.id === node.parentId)
+          : undefined;
+        const absX = (currentParent?.position?.x || 0) + (node.position?.x || 0);
+        const absY = (currentParent?.position?.y || 0) + (node.position?.y || 0);
+        const { w: nw, h: nh } = getNodeSize(node, 220, 120);
+        const cx = absX + nw / 2;
+        const cy = absY + nh / 2;
+
+        // Find innermost domain container holding the dragged node's center
+        const targetDomain = domainNodes.find((dom) => {
+          const { w: dw, h: dh } = getNodeSize(dom, 560, 380);
+          return (
+            cx >= dom.position.x &&
+            cx <= dom.position.x + dw &&
+            cy >= dom.position.y &&
+            cy <= dom.position.y + dh
+          );
+        });
+
+        if (targetDomain && targetDomain.id !== node.parentId) {
+          const domainName = String(targetDomain.data?.name || targetDomain.data?.label || "Domain");
+          const domainTheme = targetDomain.data?.colorTheme || "indigo";
+          updatedDragged = {
+            ...node,
+            parentId: targetDomain.id,
+            position: {
+              x: absX - targetDomain.position.x,
+              y: absY - targetDomain.position.y,
+            },
+            data: {
+              ...(node.data || {}),
+              domainId: targetDomain.id,
+              domainName,
+              domainTheme,
+            },
+          };
+          const others = currentNodes.filter((n) => n.id !== node.id);
+          // React Flow requires parent nodes to appear before their children
+          currentNodes = [
+            ...others.filter(isDomainGroupNode),
+            ...others.filter((n) => !isDomainGroupNode(n)),
+            updatedDragged,
+          ];
+        } else if (!targetDomain && node.parentId) {
+          const { parentId: _removed, ...rest } = node;
+          void _removed;
+          updatedDragged = {
+            ...rest,
+            position: { x: absX, y: absY },
+            data: {
+              ...(node.data || {}),
+              domainId: undefined,
+              domainName: undefined,
+              domainTheme: undefined,
+            },
+          };
+          currentNodes = currentNodes.map((n) => (n.id === node.id ? updatedDragged : n));
+        }
+      }
+
+      setNodes(currentNodes);
+      setSelectedNode(updatedDragged);
       setAddedNodes(currentNodes);
       debouncedAutoSave(currentNodes);
     },
-    [setSelectedNode, getNodes, setAddedNodes, debouncedAutoSave]
+    [setNodes, setSelectedNode, getNodes, setAddedNodes, debouncedAutoSave]
   );
 
   const onEdgesChange = useCallback(

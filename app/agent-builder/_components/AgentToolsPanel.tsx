@@ -237,13 +237,15 @@ export default function AgentToolsPanel() {
         label: "UserProfileDoc",
         name: "UserProfileDoc",
         collectionName: "customers",
-        version: "v1.2",
-        attributes: [
-          { key: "preferences.theme", val: "'dark'" },
-          { key: "preferences.currency", val: "'USD'" },
-          { key: "auth.mfa_enabled", val: "true" },
-          { key: "tags", val: "['vip', 'early_adopter']" },
-        ],
+        sampleJson: JSON.stringify(
+          {
+            preferences: { theme: "dark", currency: "USD" },
+            auth: { mfa_enabled: true },
+            tags: ["vip", "early_adopter"],
+          },
+          null,
+          2
+        ),
       },
     });
   };
@@ -273,10 +275,11 @@ export default function AgentToolsPanel() {
         label: "Cust_Order_Rel",
         name: "Cust_Order_Rel",
         fromCollection: "orders",
+        fromField: "customer_id",
         toCollection: "customers",
-        relationshipType: "1:N",
-        refField: "customer_id",
-        targetField: "_id",
+        toField: "_id",
+        cardinality: "1:N",
+        refType: "ObjectId Reference",
       },
     });
   };

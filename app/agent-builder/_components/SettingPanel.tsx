@@ -890,6 +890,22 @@ export default function SettingPanel({
               />
             </div>
             <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Events (comma-separated)</Label>
+              <Input
+                value={Array.isArray(formData.events) ? formData.events.join(", ") : (formData.events || "")}
+                onChange={(e) =>
+                  updateNodeData({
+                    events: e.target.value
+                      .split(",")
+                      .map((s) => s.trim().toUpperCase())
+                      .filter(Boolean),
+                  })
+                }
+                placeholder="INSERT, UPDATE, DELETE"
+                className="h-8 text-xs font-mono"
+              />
+            </div>
+            <div className="space-y-1">
               <Label className="text-xs text-muted-foreground">Executes Function</Label>
               <Input
                 value={formData.functionName || ""}
@@ -1132,6 +1148,239 @@ export default function SettingPanel({
                 className="h-8 text-xs font-mono"
               />
             </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Reference Type</Label>
+              <select
+                value={formData.refType || "ObjectId Reference"}
+                onChange={(e) => updateNodeData({ refType: e.target.value })}
+                className="w-full h-8 px-2 rounded-lg bg-background border border-border text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+              >
+                <option value="ObjectId Reference">ObjectId Reference</option>
+                <option value="DBRef">DBRef</option>
+                <option value="Manual Reference">Manual Reference</option>
+              </select>
+            </div>
+          </div>
+        )}
+
+        {/* NOSQL INDEX INSPECTOR */}
+        {nodeType === "NosqlIndexNode" && (
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Index Name</Label>
+              <Input
+                value={formData.name || ""}
+                onChange={(e) => updateNodeData({ name: e.target.value })}
+                className="h-8 text-xs font-mono"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Target Collection</Label>
+              <Input
+                value={formData.collectionName || ""}
+                onChange={(e) => updateNodeData({ collectionName: e.target.value })}
+                className="h-8 text-xs font-mono"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Index Type</Label>
+              <select
+                value={formData.indexType || "Compound"}
+                onChange={(e) => updateNodeData({ indexType: e.target.value })}
+                className="w-full h-8 px-2 rounded-lg bg-background border border-border text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+              >
+                <option value="Single Field">Single Field</option>
+                <option value="Compound">Compound</option>
+                <option value="Text Search">Text Search</option>
+                <option value="2dsphere Geospatial">2dsphere Geospatial</option>
+                <option value="TTL">TTL</option>
+                <option value="Hashed">Hashed</option>
+              </select>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Index Keys (comma-separated)</Label>
+              <Input
+                value={
+                  Array.isArray(formData.keys)
+                    ? formData.keys.join(", ")
+                    : typeof formData.keys === "string"
+                      ? formData.keys.replace(/^\{|\}$/g, "").trim()
+                      : ""
+                }
+                onChange={(e) =>
+                  updateNodeData({
+                    keys: e.target.value
+                      .split(",")
+                      .map((s) => s.trim())
+                      .filter(Boolean),
+                  })
+                }
+                placeholder="email: 1, tenant_id: 1"
+                className="h-8 text-xs font-mono"
+              />
+            </div>
+          </div>
+        )}
+
+        {/* NOSQL EMBEDDED OBJECT INSPECTOR */}
+        {nodeType === "NosqlEmbeddedNode" && (
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Sub-Document Name</Label>
+              <Input
+                value={formData.name || ""}
+                onChange={(e) => updateNodeData({ name: e.target.value })}
+                className="h-8 text-xs font-mono"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Parent Schema</Label>
+              <Input
+                value={formData.parentSchema || ""}
+                onChange={(e) => updateNodeData({ parentSchema: e.target.value })}
+                className="h-8 text-xs font-mono"
+              />
+            </div>
+            <label className="flex items-center gap-2 text-xs cursor-pointer font-mono text-foreground">
+              <input
+                type="checkbox"
+                checked={!!formData.isArray}
+                onChange={(e) => updateNodeData({ isArray: e.target.checked })}
+                className="rounded"
+              />
+              <span>Array of Objects</span>
+            </label>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold text-foreground">Embedded Fields</Label>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() =>
+                    updateNodeData({
+                      fields: [...(formData.fields || []), { name: "", type: "String" }],
+                    })
+                  }
+                  className="h-6 px-2 text-[11px] gap-1 text-primary cursor-pointer"
+                >
+                  <Plus className="h-3 w-3" /> Add Field
+                </Button>
+              </div>
+              <div className="space-y-1.5 max-h-[180px] overflow-y-auto">
+                {(formData.fields || []).map((f: { name?: string; type?: string }, idx: number) => (
+                  <div key={`embed-field-${idx}`} className="flex items-center gap-1.5">
+                    <Input
+                      value={f.name || ""}
+                      onChange={(e) => {
+                        const next = [...(formData.fields || [])];
+                        next[idx] = { ...next[idx], name: e.target.value };
+                        updateNodeData({ fields: next });
+                      }}
+                      placeholder="Field name"
+                      className="h-7 text-xs font-mono flex-1 min-w-0"
+                    />
+                    <DataTypeSelector
+                      value={f.type || ""}
+                      onChange={(newType) => {
+                        const next = [...(formData.fields || [])];
+                        next[idx] = { ...next[idx], type: newType };
+                        updateNodeData({ fields: next });
+                      }}
+                      presets={NOSQL_FIELD_TYPE_PRESETS}
+                      placeholder="Type"
+                      className="w-28 shrink-0"
+                    />
+                    <button
+                      onClick={() => {
+                        const next = (formData.fields || []).filter((_: unknown, i: number) => i !== idx);
+                        updateNodeData({ fields: next });
+                      }}
+                      className="text-muted-foreground hover:text-rose-500 p-1 cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* NOSQL VALIDATION INSPECTOR */}
+        {nodeType === "NosqlValidationNode" && (
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Validator Name</Label>
+              <Input
+                value={formData.name || ""}
+                onChange={(e) => updateNodeData({ name: e.target.value })}
+                className="h-8 text-xs font-mono"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Target Collection</Label>
+              <Input
+                value={formData.collectionName || ""}
+                onChange={(e) => updateNodeData({ collectionName: e.target.value })}
+                className="h-8 text-xs font-mono"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <Label className="text-xs text-muted-foreground">Level</Label>
+                <select
+                  value={formData.validationLevel || "strict"}
+                  onChange={(e) => updateNodeData({ validationLevel: e.target.value })}
+                  className="w-full h-8 px-2 rounded-lg bg-background border border-border text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+                >
+                  <option value="strict">strict</option>
+                  <option value="moderate">moderate</option>
+                  <option value="off">off</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs text-muted-foreground">Action</Label>
+                <select
+                  value={formData.validationAction || "error"}
+                  onChange={(e) => updateNodeData({ validationAction: e.target.value })}
+                  className="w-full h-8 px-2 rounded-lg bg-background border border-border text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+                >
+                  <option value="error">error</option>
+                  <option value="warn">warn</option>
+                </select>
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Required Fields (comma-separated)</Label>
+              <Input
+                value={
+                  Array.isArray(formData.requiredFields)
+                    ? formData.requiredFields.join(", ")
+                    : typeof formData.requiredFields === "string"
+                      ? formData.requiredFields
+                      : ""
+                }
+                onChange={(e) =>
+                  updateNodeData({
+                    requiredFields: e.target.value
+                      .split(",")
+                      .map((s) => s.trim())
+                      .filter(Boolean),
+                  })
+                }
+                placeholder="_id, email, status"
+                className="h-8 text-xs font-mono"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Rules Summary</Label>
+              <Textarea
+                value={formData.rulesSummary || ""}
+                onChange={(e) => updateNodeData({ rulesSummary: e.target.value })}
+                rows={3}
+                className="text-xs font-mono"
+              />
+            </div>
           </div>
         )}
 
@@ -1347,7 +1596,10 @@ export default function SettingPanel({
           "SqlEnumNode",
           "NosqlCollectionNode",
           "NosqlDocumentNode",
+          "NosqlIndexNode",
           "NosqlReferenceNode",
+          "NosqlEmbeddedNode",
+          "NosqlValidationNode",
           "DbNoteNode",
           "DbSchemaNode",
           "TextNode",
