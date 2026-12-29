@@ -156,7 +156,7 @@ export default function SettingPanel({
     const uniqueId = `col-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     cols.push({
       id: uniqueId,
-      name: `column_${cols.length + 1}`,
+      name: "",
       type: "VARCHAR(255)",
       isPk: false,
       isFk: false,
@@ -185,7 +185,7 @@ export default function SettingPanel({
   const addCollectionField = () => {
     const fields = formData.fields ? [...formData.fields] : [];
     fields.push({
-      name: `field_${fields.length + 1}`,
+      name: "",
       type: "String",
       required: false,
     });

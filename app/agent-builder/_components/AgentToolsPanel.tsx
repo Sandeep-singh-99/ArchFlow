@@ -132,9 +132,6 @@ export default function AgentToolsPanel() {
         schema: "public",
         columns: [
           { id: "col-1", name: "id", type: "UUID", isPk: true, isNullable: false },
-          { id: "col-2", name: "email", type: "VARCHAR(255)", isUnique: true, isNullable: false },
-          { id: "col-3", name: "role_id", type: "INT", isFk: true, isNullable: true },
-          { id: "col-4", name: "created_at", type: "TIMESTAMP", isNullable: false },
         ],
         comment: "User accounts table",
       },
@@ -227,10 +224,6 @@ export default function AgentToolsPanel() {
         shardKey: '{ _id: "hashed" }',
         fields: [
           { name: "_id", type: "ObjectId", required: true },
-          { name: "name", type: "String", required: true },
-          { name: "email", type: "String", required: true },
-          { name: "addresses", type: "Array<Object>", required: false },
-          { name: "createdAt", type: "Date", required: true },
         ],
       },
     });
@@ -263,8 +256,8 @@ export default function AgentToolsPanel() {
         label: "idx_cust_email_unique",
         name: "idx_cust_email_unique",
         collectionName: "customers",
-        indexType: "Compound (Asc/Desc)",
-        keys: "{ email: 1, tenant_id: 1 }",
+        indexType: "Compound",
+        keys: ["email: 1", "tenant_id: 1"],
         isUnique: true,
         isSparse: false,
         ttlSeconds: undefined,

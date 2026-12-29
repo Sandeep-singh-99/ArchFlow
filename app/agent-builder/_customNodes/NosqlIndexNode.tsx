@@ -9,16 +9,30 @@ export interface NosqlIndexNodeData {
   label?: string;
   name?: string;
   collectionName?: string;
-  indexType?: "Single Field" | "Compound" | "Text Search" | "2dsphere Geospatial" | "TTL" | "Hashed";
-  keys?: string[];
+  indexType?: string;
+  keys?: string[] | string | Record<string, unknown>;
   expireAfterSeconds?: number;
+}
+
+function normalizeIndexKeys(raw: NosqlIndexNodeData["keys"]): string[] {
+  if (Array.isArray(raw)) {
+    return raw.map((k) => String(k).trim()).filter(Boolean);
+  }
+  if (typeof raw === "string") {
+    const cleaned = raw.trim().replace(/^\{|\}$/g, "").trim();
+    return cleaned ? cleaned.split(",").map((k) => k.trim()).filter(Boolean) : [];
+  }
+  if (raw && typeof raw === "object") {
+    return Object.entries(raw).map(([k, v]) => `${k}: ${String(v)}`);
+  }
+  return ["coordinates: '2dsphere'", "status: 1"];
 }
 
 function NosqlIndexNode({ data, selected }: { data: NosqlIndexNodeData; selected?: boolean }) {
   const indexName = data.name || data.label || "idx_user_geo";
   const collectionName = data.collectionName || "locations";
   const indexType = data.indexType || "2dsphere Geospatial";
-  const keys = data.keys || ["coordinates: '2dsphere'", "status: 1"];
+  const keys = normalizeIndexKeys(data.keys);
 
   const getIcon = () => {
     switch (indexType) {
