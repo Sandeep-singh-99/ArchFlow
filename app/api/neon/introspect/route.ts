@@ -9,6 +9,7 @@ import {
   type IntrospectedConstraint,
   type IntrospectedCustomType,
   type IntrospectedForeignKey,
+  type IntrospectedPolicy,
   type IntrospectedTable,
 } from "@/lib/neonIntrospect";
 import {
@@ -133,6 +134,21 @@ const CUSTOM_TYPES_QUERY = `
   ORDER BY n.nspname, t.typname;
 `;
 
+const POLICIES_QUERY = `
+  SELECT
+    schemaname,
+    tablename,
+    policyname,
+    cmd,
+    roles,
+    qual,
+    with_check
+  FROM pg_policies
+  WHERE schemaname NOT IN ('pg_catalog', 'information_schema')
+  ORDER BY schemaname, tablename, policyname
+  LIMIT 100;
+`;
+
 function jsonError(error: string, status: number, extraHeaders?: Record<string, string>) {
   return new Response(JSON.stringify({ error }), {
     status,
@@ -203,13 +219,14 @@ export async function POST(req: Request) {
     const fetchOptions = { fetchOptions: { signal: AbortSignal.timeout(8000) } };
 
     // shortcut: Neon HTTP driver executes metadata reads statelessly per request; no persistent pool stored.
-    const [tables, columns, constraints, foreignKeys, customTypes] = await withTimeout(
+    const [tables, columns, constraints, foreignKeys, customTypes, policies] = await withTimeout(
       Promise.all([
         sql.query(TABLES_QUERY, [], fetchOptions),
         sql.query(COLUMNS_QUERY, [], fetchOptions),
         sql.query(CONSTRAINTS_QUERY, [], fetchOptions),
         sql.query(FOREIGN_KEYS_QUERY, [], fetchOptions),
         sql.query(CUSTOM_TYPES_QUERY, [], fetchOptions),
+        sql.query(POLICIES_QUERY, [], fetchOptions).catch(() => []),
       ]),
       ROUTE_TIMEOUT_MS,
       "Connection timed out while introspecting schema."
@@ -221,7 +238,8 @@ export async function POST(req: Request) {
       constraints as IntrospectedConstraint[],
       foreignKeys as IntrospectedForeignKey[],
       parsed.data.schema,
-      customTypes as IntrospectedCustomType[]
+      customTypes as IntrospectedCustomType[],
+      policies as IntrospectedPolicy[]
     );
 
     const payload = JSON.stringify({

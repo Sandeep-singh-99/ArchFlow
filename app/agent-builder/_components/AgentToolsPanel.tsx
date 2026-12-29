@@ -16,6 +16,8 @@ import {
   Share2,
   Boxes,
   ShieldCheck,
+  ShieldAlert,
+  GitMerge,
   StickyNote,
   Database,
   Type,
@@ -323,6 +325,35 @@ export default function AgentToolsPanel({ agentDetail }: { agentDetail?: Agent }
   };
 
 
+  const addPolicyNode = () => {
+    placeNode({
+      id: `policy-${Date.now()}`,
+      type: "SqlPolicyNode",
+      data: {
+        label: "users_own_rows",
+        name: "users_own_rows",
+        tableName: "users",
+        command: "SELECT",
+        role: "authenticated",
+        usingExpr: "auth.uid() = user_id",
+        checkExpr: "",
+      },
+    });
+  };
+
+  const addPipelineNode = () => {
+    placeNode({
+      id: `pipeline-${Date.now()}`,
+      type: "NosqlPipelineNode",
+      data: {
+        label: "orders_summary",
+        name: "orders_summary",
+        collectionName: "orders",
+        stages: ["$match", "$lookup", "$group"],
+      },
+    });
+  };
+
   // Domain Containers
   const addDomainNode = (preset?: DomainPreset) => {
     if (!isAllowedDomain) {
@@ -546,6 +577,21 @@ export default function AgentToolsPanel({ agentDetail }: { agentDetail?: Agent }
                   </div>
                 </div>
               </DropdownMenuItem>
+
+              <DropdownMenuItem
+                onClick={addPolicyNode}
+                className="flex items-center gap-3 p-2 rounded-lg cursor-pointer hover:bg-muted transition-colors"
+              >
+                <div className="p-2 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 shrink-0">
+                  <ShieldAlert className="h-4 w-4" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="font-semibold text-xs text-foreground">RLS Policy</div>
+                  <div className="text-[11px] text-muted-foreground truncate">
+                    Row-level security rules per table & role
+                  </div>
+                </div>
+              </DropdownMenuItem>
             </TabsContent>}
 
             {/* NOSQL NODES */}
@@ -645,6 +691,21 @@ export default function AgentToolsPanel({ agentDetail }: { agentDetail?: Agent }
                   <div className="font-semibold text-xs text-foreground">Validation Schema</div>
                   <div className="text-[11px] text-muted-foreground truncate">
                     Document field types and validation rules
+                  </div>
+                </div>
+              </DropdownMenuItem>
+
+              <DropdownMenuItem
+                onClick={addPipelineNode}
+                className="flex items-center gap-3 p-2 rounded-lg cursor-pointer hover:bg-muted transition-colors"
+              >
+                <div className="p-2 rounded-md bg-orange-500/15 text-orange-600 dark:text-orange-400 shrink-0">
+                  <GitMerge className="h-4 w-4" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="font-semibold text-xs text-foreground">Aggregation Pipeline</div>
+                  <div className="text-[11px] text-muted-foreground truncate">
+                    $match → $lookup → $group stages
                   </div>
                 </div>
               </DropdownMenuItem>

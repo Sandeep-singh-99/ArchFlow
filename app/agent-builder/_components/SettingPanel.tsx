@@ -1529,6 +1529,110 @@ export default function SettingPanel({
           </div>
         )}
 
+        {/* SQL RLS POLICY INSPECTOR */}
+        {nodeType === "SqlPolicyNode" && (
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Policy Name</Label>
+              <Input
+                value={formData.name || ""}
+                onChange={(e) => updateNodeData({ name: e.target.value })}
+                className="h-8 text-xs font-mono"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <Label className="text-xs text-muted-foreground">Table</Label>
+                <Input
+                  value={formData.tableName || ""}
+                  onChange={(e) => updateNodeData({ tableName: e.target.value })}
+                  className="h-8 text-xs font-mono"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs text-muted-foreground">Command</Label>
+                <select
+                  value={formData.command || "SELECT"}
+                  onChange={(e) => updateNodeData({ command: e.target.value })}
+                  className="w-full h-8 px-2 rounded-lg bg-background border border-border text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+                >
+                  <option value="ALL">ALL</option>
+                  <option value="SELECT">SELECT</option>
+                  <option value="INSERT">INSERT</option>
+                  <option value="UPDATE">UPDATE</option>
+                  <option value="DELETE">DELETE</option>
+                </select>
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Role</Label>
+              <Input
+                value={formData.role || ""}
+                onChange={(e) => updateNodeData({ role: e.target.value })}
+                placeholder="authenticated"
+                className="h-8 text-xs font-mono"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">USING Expression</Label>
+              <Textarea
+                value={formData.usingExpr || ""}
+                onChange={(e) => updateNodeData({ usingExpr: e.target.value })}
+                rows={2}
+                placeholder="auth.uid() = user_id"
+                className="text-xs font-mono"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">WITH CHECK (Optional)</Label>
+              <Textarea
+                value={formData.checkExpr || ""}
+                onChange={(e) => updateNodeData({ checkExpr: e.target.value })}
+                rows={2}
+                className="text-xs font-mono"
+              />
+            </div>
+          </div>
+        )}
+
+        {/* NOSQL AGGREGATION PIPELINE INSPECTOR */}
+        {nodeType === "NosqlPipelineNode" && (
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Pipeline Name</Label>
+              <Input
+                value={formData.name || ""}
+                onChange={(e) => updateNodeData({ name: e.target.value })}
+                className="h-8 text-xs font-mono"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Collection</Label>
+              <Input
+                value={formData.collectionName || ""}
+                onChange={(e) => updateNodeData({ collectionName: e.target.value })}
+                className="h-8 text-xs font-mono"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Stages (comma-separated)</Label>
+              <Input
+                value={Array.isArray(formData.stages) ? formData.stages.join(", ") : (formData.stages || "")}
+                onChange={(e) =>
+                  updateNodeData({
+                    stages: e.target.value
+                      .split(",")
+                      .map((s) => s.trim())
+                      .filter(Boolean),
+                  })
+                }
+                placeholder="$match, $lookup, $group"
+                className="h-8 text-xs font-mono"
+              />
+            </div>
+          </div>
+        )}
+
         {/* Generic Fallback for other nodes */}
         {![
           "SqlTableNode",
@@ -1537,12 +1641,14 @@ export default function SettingPanel({
           "SqlFunctionNode",
           "SqlTriggerNode",
           "SqlEnumNode",
+          "SqlPolicyNode",
           "NosqlCollectionNode",
           "NosqlDocumentNode",
           "NosqlIndexNode",
           "NosqlReferenceNode",
           "NosqlEmbeddedNode",
           "NosqlValidationNode",
+          "NosqlPipelineNode",
           "DbNoteNode",
           "DbSchemaNode",
           "TextNode",

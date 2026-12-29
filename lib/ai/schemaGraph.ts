@@ -36,10 +36,12 @@ export interface ProposedNodeSpec {
     | "SqlIndexNode"
     | "SqlEnumNode"
     | "SqlViewNode"
+    | "SqlPolicyNode"
     | "NosqlIndexNode"
     | "NosqlEmbeddedNode"
     | "NosqlReferenceNode"
-    | "NosqlValidationNode";
+    | "NosqlValidationNode"
+    | "NosqlPipelineNode";
   name: string;
   relatedToNode: string;
   relatedColumn?: string;
@@ -135,10 +137,12 @@ const EnricherOutputSchema = z.object({
           "SqlIndexNode",
           "SqlEnumNode",
           "SqlViewNode",
+          "SqlPolicyNode",
           "NosqlIndexNode",
           "NosqlEmbeddedNode",
           "NosqlReferenceNode",
           "NosqlValidationNode",
+          "NosqlPipelineNode",
         ]),
         name: z.string(),
         relatedToNode: z.string(),
@@ -206,14 +210,64 @@ const SchemaGraphAnnotation = Annotation.Root({
 
 type SchemaGraphState = typeof SchemaGraphAnnotation.State;
 
+function extractTextFromContent(raw: unknown): string {
+  if (typeof raw === "string") return raw;
+  if (Array.isArray(raw)) {
+    const joined = raw
+      .map((part) => {
+        if (typeof part === "string") return part;
+        if (part && typeof part === "object" && "text" in part) {
+          const text = (part as { text?: unknown }).text;
+          return typeof text === "string" ? text : "";
+        }
+        return "";
+      })
+      .filter(Boolean)
+      .join("\n");
+    if (joined) return joined;
+  }
+  return JSON.stringify(raw);
+}
+
 function extractJsonFromText(raw: unknown): unknown {
-  const text = typeof raw === "string" ? raw : JSON.stringify(raw);
+  const text = extractTextFromContent(raw);
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const candidate = fenced ? fenced[1].trim() : text.trim();
   const startIdx = candidate.indexOf("{");
-  const endIdx = candidate.lastIndexOf("}");
-  if (startIdx === -1 || endIdx === -1 || endIdx <= startIdx) {
+  if (startIdx === -1) {
     throw new Error("Model did not return a JSON object.");
+  }
+
+  // Track brace depth outside strings so trailing text/objects after the JSON don't break JSON.parse
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let endIdx = -1;
+  for (let i = startIdx; i < candidate.length; i++) {
+    const ch = candidate[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === "{") depth++;
+    else if (ch === "}") {
+      depth--;
+      if (depth === 0) {
+        endIdx = i;
+        break;
+      }
+    }
+  }
+
+  if (endIdx === -1) {
+    throw new Error("Model did not return a complete JSON object.");
   }
   return JSON.parse(candidate.slice(startIdx, endIdx + 1));
 }
@@ -370,8 +424,8 @@ async function enricherAgentNode(
   const relSummary = JSON.stringify(state.proposedRelationships, null, 2);
   const allowedNodeTypes =
     state.schemaType === "nosql"
-      ? ["NosqlIndexNode", "NosqlEmbeddedNode", "NosqlReferenceNode", "NosqlValidationNode"]
-      : ["SqlIndexNode", "SqlEnumNode", "SqlViewNode"];
+      ? ["NosqlIndexNode", "NosqlEmbeddedNode", "NosqlReferenceNode", "NosqlValidationNode", "NosqlPipelineNode"]
+      : ["SqlIndexNode", "SqlEnumNode", "SqlViewNode", "SqlPolicyNode"];
 
   const parsed = await withGeminiKeyRotation("enricher", async (llm) => {
     const res = await llm.invoke([
@@ -384,10 +438,12 @@ Data shape per nodeType:
 - SqlIndexNode: { label, name, tableName, indexType: "B-TREE", columns: ["col ASC"], isUnique: boolean }
 - SqlEnumNode: { label, name, values: ["val1", "val2"] }
 - SqlViewNode: { label, name, schema: "public", isMaterialized: false, query: "SELECT ...", columns: ["col1"] }
+- SqlPolicyNode: { label, name, tableName, command: "SELECT" | "INSERT" | "UPDATE" | "DELETE" | "ALL", role: "authenticated", usingExpr: "auth.uid() = user_id", checkExpr: "" }
 - NosqlIndexNode: { label, name, collectionName, indexType: "Compound", keys: ["field: 1"], isUnique: boolean }
 - NosqlEmbeddedNode: { label, name, parentSchema, isArray: boolean, fields: [{ name: "street", type: "String" }] }
 - NosqlReferenceNode: { label, name, fromCollection, toCollection, relationshipType: "1:N", refField, targetField: "_id" }
 - NosqlValidationNode: { label, name, collectionName, validationLevel: "strict", validationAction: "error", requiredFields: ["email"], rulesSummary: "email: string" }
+- NosqlPipelineNode: { label, name, collectionName, stages: ["$match", "$lookup", "$group"] }
 
 Return ONLY valid JSON matching:
 {
@@ -492,6 +548,23 @@ function sanitizeProposedNodeData(spec: ProposedNodeSpec): Record<string, unknow
         isMaterialized: Boolean(raw.isMaterialized),
         query: toStringValue(raw.query, `SELECT * FROM ${spec.relatedToNode};`),
         columns: toStringArray(raw.columns, []),
+      };
+    case "SqlPolicyNode":
+      return {
+        label: baseName,
+        name: baseName,
+        tableName: toStringValue(raw.tableName, spec.relatedToNode),
+        command: toStringValue(raw.command, "SELECT"),
+        role: toStringValue(raw.role, "authenticated"),
+        usingExpr: toStringValue(raw.usingExpr, "auth.uid() = user_id"),
+        checkExpr: toStringValue(raw.checkExpr, ""),
+      };
+    case "NosqlPipelineNode":
+      return {
+        label: baseName,
+        name: baseName,
+        collectionName: toStringValue(raw.collectionName, spec.relatedToNode),
+        stages: toStringArray(raw.stages, ["$match", "$lookup", "$group"]),
       };
     case "NosqlIndexNode":
       return {

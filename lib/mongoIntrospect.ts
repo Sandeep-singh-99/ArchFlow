@@ -20,6 +20,12 @@ export interface IntrospectedMongoCollection {
   validatorSchema?: Record<string, unknown> | null;
 }
 
+export interface IntrospectedMongoView {
+  name: string;
+  viewOn?: string;
+  stages: string[];
+}
+
 export interface MongoGraphResult {
   database: string;
   nodes: Node[];
@@ -29,6 +35,7 @@ export interface MongoGraphResult {
   edgeCount: number;
   enumCount: number;
   customTypeCount: number;
+  pipelineCount: number;
 }
 
 type UrlValidationResult =
@@ -427,7 +434,8 @@ function extractMongoCustomTypes(
 
 export function buildMongoGraph(
   database: string,
-  collections: IntrospectedMongoCollection[]
+  collections: IntrospectedMongoCollection[],
+  views: IntrospectedMongoView[] = []
 ): MongoGraphResult {
   const stamp = Date.now();
   const colsPerRow = Math.max(2, Math.ceil(Math.sqrt(Math.max(1, collections.length))));
@@ -569,14 +577,49 @@ export function buildMongoGraph(
     }
   }
 
+  // Add NosqlPipelineNode nodes for MongoDB views (exposes stage operator names only, never literal values)
+  const pipelineBaseRow =
+    Math.ceil(collections.length / colsPerRow) + Math.ceil(typeNodes.length / colsPerRow);
+  const pipelineNodes: Node[] = views.map((view, idx) => {
+    const id = `pipeline-${stamp}-${idx}`;
+    const gridCol = idx % colsPerRow;
+    const gridRow = pipelineBaseRow + Math.floor(idx / colsPerRow);
+    const targetInfo = view.viewOn ? nodeByName.get(view.viewOn) : undefined;
+    if (targetInfo) {
+      edges.push({
+        id: `pipeline-edge-${stamp}-${idx}`,
+        source: targetInfo.id,
+        target: id,
+        sourceHandle: "right",
+        targetHandle: "left",
+        type: "erRelationship",
+        animated: false,
+        label: "PIPELINE",
+        style: { strokeDasharray: "4 4" },
+      });
+    }
+    return {
+      id,
+      type: "NosqlPipelineNode",
+      position: { x: 80 + gridCol * 360, y: 80 + gridRow * 260 },
+      data: {
+        label: view.name,
+        name: view.name,
+        collectionName: view.viewOn || "collection",
+        stages: view.stages.length > 0 ? view.stages : ["$match"],
+      },
+    };
+  });
+
   return {
     database,
-    nodes: [...nodes, ...typeNodes],
+    nodes: [...nodes, ...typeNodes, ...pipelineNodes],
     edges,
     collectionCount: nodes.length,
     fieldCount: totalFields,
     edgeCount: edges.length,
     enumCount,
     customTypeCount: typeNodes.length,
+    pipelineCount: pipelineNodes.length,
   };
 }

@@ -10,6 +10,7 @@ import {
   buildMongoGraph,
   validateMongoConnectionUrl,
   type IntrospectedMongoCollection,
+  type IntrospectedMongoView,
 } from "@/lib/mongoIntrospect";
 import {
   checkByteSize,
@@ -219,7 +220,27 @@ export async function POST(req: Request) {
       "Connection timed out while introspecting collections."
     );
 
-    const graph = buildMongoGraph(validated.database, collections);
+    const views: IntrospectedMongoView[] = listed
+      .filter((c) => c.type === "view" && !c.name.startsWith("system."))
+      .slice(0, MAX_COLLECTIONS)
+      .map((v) => {
+        const opts = ("options" in v && v.options ? v.options : {}) as {
+          viewOn?: string;
+          pipeline?: Record<string, unknown>[];
+        };
+        const stages = Array.isArray(opts.pipeline)
+          ? opts.pipeline
+              .map((stage) => (stage && typeof stage === "object" ? Object.keys(stage)[0] : ""))
+              .filter(Boolean)
+          : [];
+        return {
+          name: v.name,
+          viewOn: typeof opts.viewOn === "string" ? opts.viewOn : undefined,
+          stages,
+        };
+      });
+
+    const graph = buildMongoGraph(validated.database, collections, views);
     const payload = JSON.stringify({
       host: validated.host,
       truncated: listed.length > MAX_COLLECTIONS,

@@ -32,6 +32,16 @@ export interface IntrospectedCustomType {
   values: string[];
 }
 
+export interface IntrospectedPolicy {
+  schemaname: string;
+  tablename: string;
+  policyname: string;
+  cmd: string;
+  roles: string[] | string | null;
+  qual?: string | null;
+  with_check?: string | null;
+}
+
 export interface IntrospectedConstraint {
   table_schema: string;
   table_name: string;
@@ -59,6 +69,7 @@ export interface NeonGraphResult {
   columnCount: number;
   enumCount: number;
   customTypeCount: number;
+  policyCount: number;
 }
 
 type UrlValidationResult =
@@ -172,12 +183,14 @@ export function buildGraphFromIntrospection(
   constraints: IntrospectedConstraint[],
   foreignKeys: IntrospectedForeignKey[],
   schemaFilter?: string,
-  customTypes: IntrospectedCustomType[] = []
+  customTypes: IntrospectedCustomType[] = [],
+  policies: IntrospectedPolicy[] = []
 ): NeonGraphResult {
   const schemas = Array.from(
     new Set([
       ...tables.map((t) => t.table_schema),
       ...customTypes.map((t) => t.type_schema),
+      ...policies.map((p) => p.schemaname),
     ])
   ).sort();
   const activeTables =
@@ -188,6 +201,10 @@ export function buildGraphFromIntrospection(
     schemaFilter && schemaFilter !== "all"
       ? customTypes.filter((t) => t.type_schema === schemaFilter)
       : customTypes;
+  const activePolicies =
+    schemaFilter && schemaFilter !== "all"
+      ? policies.filter((p) => p.schemaname === schemaFilter)
+      : policies;
 
   const key = (schema: string, table: string) => `${schema}.${table}`;
   const colKey = (schema: string, table: string, col: string) => `${schema}.${table}.${col}`;
@@ -352,14 +369,56 @@ export function buildGraphFromIntrospection(
     });
   });
 
+  // Add SqlPolicyNode nodes for Postgres RLS policies from pg_policies
+  const baseRows = Math.ceil(activeTables.length / colsPerRow) + Math.ceil(typeNodes.length / Math.max(2, colsPerRow));
+  const policyNodes: Node[] = activePolicies.map((pol, idx) => {
+    const id = `policy-${stamp}-${idx}`;
+    const roleList = Array.isArray(pol.roles)
+      ? pol.roles.join(", ")
+      : typeof pol.roles === "string"
+        ? pol.roles.replace(/^\{|\}$/g, "")
+        : "public";
+    const gridCol = idx % Math.max(2, colsPerRow);
+    const gridRow = baseRows + Math.floor(idx / Math.max(2, colsPerRow));
+    const tableNode = nodeLookup.get(key(pol.schemaname, pol.tablename));
+    if (tableNode) {
+      edges.push({
+        id: `policy-edge-${stamp}-${idx}`,
+        source: id,
+        target: tableNode.id,
+        sourceHandle: "right",
+        targetHandle: "left",
+        type: "erRelationship",
+        animated: false,
+        label: "RLS",
+        style: { strokeDasharray: "4 4" },
+      });
+    }
+    return {
+      id,
+      type: "SqlPolicyNode",
+      position: { x: 80 + gridCol * 360, y: 80 + gridRow * 260 },
+      data: {
+        label: pol.policyname,
+        name: pol.policyname,
+        tableName: pol.tablename,
+        command: (pol.cmd || "ALL").toUpperCase(),
+        role: roleList || "public",
+        usingExpr: pol.qual || "true",
+        checkExpr: pol.with_check || "",
+      },
+    };
+  });
+
   return {
     schemas,
-    nodes: [...nodes, ...typeNodes],
+    nodes: [...nodes, ...typeNodes, ...policyNodes],
     edges,
     tableCount: nodes.length,
     edgeCount: edges.length,
     columnCount: totalColumns,
     enumCount,
     customTypeCount: typeNodes.length,
+    policyCount: policyNodes.length,
   };
 }

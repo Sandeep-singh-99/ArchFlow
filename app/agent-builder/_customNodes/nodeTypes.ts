@@ -4,6 +4,7 @@ import SqlIndexNode from "./SqlIndexNode";
 import SqlFunctionNode from "./SqlFunctionNode";
 import SqlTriggerNode from "./SqlTriggerNode";
 import SqlEnumNode from "./SqlEnumNode";
+import SqlPolicyNode from "./SqlPolicyNode";
 
 import NosqlCollectionNode from "./NosqlCollectionNode";
 import NosqlDocumentNode from "./NosqlDocumentNode";
@@ -11,6 +12,7 @@ import NosqlIndexNode from "./NosqlIndexNode";
 import NosqlReferenceNode from "./NosqlReferenceNode";
 import NosqlEmbeddedNode from "./NosqlEmbeddedNode";
 import NosqlValidationNode from "./NosqlValidationNode";
+import NosqlPipelineNode from "./NosqlPipelineNode";
 
 import DbNoteNode from "./DbNoteNode";
 import DbSchemaNode from "./DbSchemaNode";
@@ -31,6 +33,7 @@ export const nodeTypes = {
   SqlFunctionNode,
   SqlTriggerNode,
   SqlEnumNode,
+  SqlPolicyNode,
 
   // NoSQL Nodes
   NosqlCollectionNode,
@@ -39,6 +42,7 @@ export const nodeTypes = {
   NosqlReferenceNode,
   NosqlEmbeddedNode,
   NosqlValidationNode,
+  NosqlPipelineNode,
 
   // Shared Nodes
   DbNoteNode,
