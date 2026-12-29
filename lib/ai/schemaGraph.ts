@@ -65,6 +65,7 @@ export interface ColumnAdditionSpec {
   columnType: string;
   isFk?: boolean;
   isNullable?: boolean;
+  updateExisting?: boolean;
 }
 
 const AnalyzerOutputSchema = z.object({
@@ -123,6 +124,7 @@ const RelationshipOutputSchema = z.object({
           .transform((v) => v ?? "UUID"),
         isFk: optionalBool,
         isNullable: optionalBool,
+        updateExisting: optionalBool,
       })
     )
     .default([]),
@@ -238,23 +240,38 @@ function extractJsonFromText(raw: unknown): unknown {
     throw new Error("Model did not return a JSON object.");
   }
 
-  // Track brace depth outside strings so trailing text/objects after the JSON don't break JSON.parse
+  // Track brace depth outside strings and escape raw control chars inside strings
   let depth = 0;
   let inString = false;
   let escaped = false;
   let endIdx = -1;
+  let sanitized = "";
   for (let i = startIdx; i < candidate.length; i++) {
     const ch = candidate[i];
     if (inString) {
       if (escaped) {
         escaped = false;
+        sanitized += ch;
       } else if (ch === "\\") {
         escaped = true;
+        sanitized += ch;
       } else if (ch === '"') {
         inString = false;
+        sanitized += ch;
+      } else if (ch === "\n") {
+        sanitized += "\\n";
+      } else if (ch === "\r") {
+        sanitized += "\\r";
+      } else if (ch === "\t") {
+        sanitized += "\\t";
+      } else if (ch.charCodeAt(0) < 0x20) {
+        sanitized += `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`;
+      } else {
+        sanitized += ch;
       }
       continue;
     }
+    sanitized += ch;
     if (ch === '"') inString = true;
     else if (ch === "{") depth++;
     else if (ch === "}") {
@@ -269,7 +286,7 @@ function extractJsonFromText(raw: unknown): unknown {
   if (endIdx === -1) {
     throw new Error("Model did not return a complete JSON object.");
   }
-  return JSON.parse(candidate.slice(startIdx, endIdx + 1));
+  return JSON.parse(sanitized);
 }
 
 function summarizeNodesForPrompt(nodes: Node[]): string {
@@ -370,7 +387,11 @@ Given the schema domain (${state.domainSummary}) and existing ${state.schemaType
    - "enum" (Table to Enum)
    - "type" (Type/Reference)
 3. Do NOT duplicate any existing edge.
-4. If a child table/collection needs a foreign-key/reference column that is missing (e.g. "user_id" on "orders"), include it in "columnAdditions".
+4. Optionally populate "columnAdditions" ONLY when genuinely needed (NOT every time — if existing tables/collections are already complete, return "columnAdditions": []):
+   - Add a missing FK/reference field (e.g. "user_id" on "orders") with "isFk": true.
+   - Add a clearly missing essential column/field only if the table/collection truly needs it (with "isFk": false), matching its naming style (snake_case for SQL, camelCase for NoSQL).
+   - To suggest changing an existing column/field's type or nullability when clearly needed (e.g. "price" stored as TEXT → "NUMERIC(10,2)"), include it with "updateExisting": true.
+   - Never add boilerplate columns just to fill space, and never overwrite an existing column unless "updateExisting": true.
 Return ONLY valid JSON matching:
 {
   "thinking": "Explain why each relationship and cardinality (1:N, 1:1, N:M, etc.) was chosen.",
@@ -409,7 +430,7 @@ Return ONLY valid JSON matching:
     thinkingSteps: [
       {
         agent: "Relationship Architect",
-        title: `Inferred ${parsed.relationships.length} relationship(s) & cardinalities`,
+        title: `Inferred ${parsed.relationships.length} relationship(s) & ${parsed.columnAdditions.length} column/field improvement(s)`,
         thought: parsed.thinking,
         timestamp: Date.now(),
       },
@@ -635,10 +656,10 @@ async function validatorNode(
       const existingFields = Array.isArray(data.fields)
         ? [...(data.fields as Array<Record<string, unknown>>)]
         : [];
-      const alreadyExists = existingFields.some(
+      const existingIdx = existingFields.findIndex(
         (f) => String(f.name || "").toLowerCase() === colAdd.columnName.toLowerCase()
       );
-      if (!alreadyExists) {
+      if (existingIdx === -1) {
         existingFields.push({
           name: colAdd.columnName,
           type: colAdd.columnType || "ObjectId",
@@ -646,23 +667,40 @@ async function validatorNode(
           isAiProposed: true,
         });
         data.fields = existingFields;
+      } else if (colAdd.updateExisting) {
+        existingFields[existingIdx] = {
+          ...existingFields[existingIdx],
+          type: colAdd.columnType || existingFields[existingIdx].type,
+          required: colAdd.isNullable !== undefined ? !colAdd.isNullable : existingFields[existingIdx].required,
+          isAiProposed: true,
+        };
+        data.fields = existingFields;
       }
     } else {
       const existingCols = Array.isArray(data.columns)
         ? [...(data.columns as Array<Record<string, unknown>>)]
         : [];
-      const alreadyExists = existingCols.some(
+      const existingIdx = existingCols.findIndex(
         (c) => String(c.name || "").toLowerCase() === colAdd.columnName.toLowerCase()
       );
-      if (!alreadyExists) {
+      if (existingIdx === -1) {
         existingCols.push({
           id: `col-ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           name: colAdd.columnName,
           type: colAdd.columnType || "UUID",
-          isFk: colAdd.isFk ?? true,
-          isNullable: colAdd.isNullable ?? false,
+          isFk: colAdd.isFk ?? false,
+          isNullable: colAdd.isNullable ?? true,
           isAiProposed: true,
         });
+        data.columns = existingCols;
+      } else if (colAdd.updateExisting) {
+        existingCols[existingIdx] = {
+          ...existingCols[existingIdx],
+          type: colAdd.columnType || existingCols[existingIdx].type,
+          isFk: colAdd.isFk !== undefined ? colAdd.isFk : existingCols[existingIdx].isFk,
+          isNullable: colAdd.isNullable !== undefined ? colAdd.isNullable : existingCols[existingIdx].isNullable,
+          isAiProposed: true,
+        };
         data.columns = existingCols;
       }
     }
