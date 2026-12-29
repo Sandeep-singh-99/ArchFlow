@@ -77,20 +77,18 @@ export default function SettingPanel({
           name: nodeData.name !== undefined ? nodeData.name : (nodeData.label || ""),
         });
       } else if (selectedNode.type === "TextNode" || selectedNode.type === "Text") {
-        // Keep panel textarea in sync when the user types directly on the TextNode
         const liveText = selectedNode.data?.text;
-        if (typeof liveText === "string") {
-          setFormData((prev: any) =>
-            prev.text === liveText
-              ? prev
-              : {
-                  ...prev,
-                  text: liveText,
-                  name: liveText.slice(0, 30),
-                  label: liveText.slice(0, 30),
-                }
-          );
-        }
+        const liveSize = selectedNode.data?.fontSize;
+        setFormData((prev: any) => {
+          const tChanged = typeof liveText === "string" && prev.text !== liveText;
+          const sChanged = liveSize !== undefined && prev.fontSize !== liveSize;
+          if (!tChanged && !sChanged) return prev;
+          return {
+            ...prev,
+            ...(tChanged ? { text: liveText, name: liveText.slice(0, 30), label: liveText.slice(0, 30) } : {}),
+            ...(sChanged ? { fontSize: liveSize } : {}),
+          };
+        });
       }
     } else {
       lastSelectedIdRef.current = null;
@@ -1457,31 +1455,51 @@ export default function SettingPanel({
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">Font Size</Label>
-              <div className="grid grid-cols-5 gap-1.5">
-                {[
-                  { id: "sm", label: "S", desc: "14px" },
-                  { id: "base", label: "M", desc: "20px" },
-                  { id: "lg", label: "L", desc: "30px" },
-                  { id: "xl", label: "XL", desc: "42px" },
-                  { id: "2xl", label: "2XL", desc: "56px" },
-                ].map((size) => (
-                  <button
-                    key={size.id}
-                    type="button"
-                    title={`${size.label} (${size.desc})`}
-                    onClick={() => updateNodeData({ fontSize: size.id })}
-                    className={`py-1.5 px-1 rounded-md border transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
-                      (formData.fontSize || "base") === size.id
-                        ? "bg-primary text-primary-foreground border-primary font-bold shadow-xs scale-105"
-                        : "bg-muted/40 hover:bg-muted text-muted-foreground border-border/60 hover:text-foreground"
-                    }`}
-                  >
-                    <span className="text-xs font-semibold">{size.label}</span>
-                    <span className="text-[9px] font-mono opacity-70">{size.desc}</span>
-                  </button>
-                ))}
-              </div>
+              {(() => {
+                const presets = [
+                  { id: "sm", label: "S", px: 14 },
+                  { id: "base", label: "M", px: 20 },
+                  { id: "lg", label: "L", px: 30 },
+                  { id: "xl", label: "XL", px: 42 },
+                  { id: "2xl", label: "2XL", px: 56 },
+                ];
+                const raw = formData.fontSize;
+                const currentPx = typeof raw === "number" ? Math.round(raw) : presets.find((p) => p.id === raw)?.px ?? 20;
+                return (
+                  <>
+                    <div className="flex items-center justify-between">
+                      <Label className="text-xs text-muted-foreground">Font Size</Label>
+                      <input
+                        type="number"
+                        min={10}
+                        max={200}
+                        value={currentPx}
+                        onChange={(e) => updateNodeData({ fontSize: Math.min(200, Math.max(10, Number(e.target.value) || 20)) })}
+                        className="w-16 h-6 px-1.5 text-[11px] font-mono text-right rounded border border-border bg-background text-foreground"
+                        aria-label="Font size in pixels"
+                      />
+                    </div>
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {presets.map((size) => (
+                        <button
+                          key={size.id}
+                          type="button"
+                          title={`${size.label} (${size.px}px)`}
+                          onClick={() => updateNodeData({ fontSize: size.px })}
+                          className={`py-1.5 px-1 rounded-md border transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
+                            currentPx === size.px
+                              ? "bg-primary text-primary-foreground border-primary font-bold shadow-xs scale-105"
+                              : "bg-muted/40 hover:bg-muted text-muted-foreground border-border/60 hover:text-foreground"
+                          }`}
+                        >
+                          <span className="text-xs font-semibold">{size.label}</span>
+                          <span className="text-[9px] font-mono opacity-70">{size.px}px</span>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                );
+              })()}
             </div>
 
             <div className="space-y-1.5">

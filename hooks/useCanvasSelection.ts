@@ -278,13 +278,10 @@ export function useCanvasSelection({
         target.closest("[role='dialog']") ||
         target.closest("[role='menu']");
       if (!isNode && !isPanel) {
-        setSelectedNode(null);
-        setAddedNodes((nds: Node[]) =>
-          (nds || []).map((n) => (n.selected ? { ...n, selected: false } : n))
-        );
+        clearNodeSelection();
       }
     },
-    [setSelectedNode, setAddedNodes]
+    [clearNodeSelection]
   );
 
   return {
