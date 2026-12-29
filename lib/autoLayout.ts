@@ -1,4 +1,5 @@
 import dagre from "dagre";
+import type { Node } from "@xyflow/react";
 
 export interface AutoLayoutOptions {
   direction?: "TB" | "LR";
@@ -261,5 +262,60 @@ export function getAutoLayout(
   return {
     nodes: parentOrderedNodes,
     edges: edges || [],
+  };
+}
+
+/**
+ * Snugly wraps a DomainGroupNode around its member nodes without moving members on screen.
+ */
+export function fitDomainToMembers(nodes: Node[], domainId: string): { nodes: Node[]; count: number } {
+  const domain = nodes.find((n) => n.id === domainId);
+  const members = nodes.filter((n) => n.parentId === domainId || n.data?.domainId === domainId);
+  if (!domain || members.length === 0) return { nodes, count: 0 };
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+
+  for (const m of members) {
+    const w = m.measured?.width || m.width || 280;
+    const h = m.measured?.height || m.height || 180;
+    minX = Math.min(minX, m.position.x);
+    minY = Math.min(minY, m.position.y);
+    maxX = Math.max(maxX, m.position.x + w);
+    maxY = Math.max(maxY, m.position.y + h);
+  }
+
+  const padding = 40;
+  const headerOffset = 76;
+  const shiftX = minX - padding;
+  const shiftY = minY - headerOffset;
+  const newWidth = Math.max(320, Math.round(maxX - minX + padding * 2));
+  const newHeight = Math.max(220, Math.round(maxY - minY + headerOffset + padding));
+
+  const next = nodes.map((n) => {
+    if (n.id === domainId) {
+      return {
+        ...n,
+        position: { x: Math.round(n.position.x + shiftX), y: Math.round(n.position.y + shiftY) },
+        width: newWidth,
+        height: newHeight,
+        style: { ...(n.style || {}), width: newWidth, height: newHeight },
+      };
+    }
+    if (n.parentId === domainId || n.data?.domainId === domainId) {
+      return {
+        ...n,
+        parentId: domainId,
+        position: { x: Math.round(n.position.x - shiftX), y: Math.round(n.position.y - shiftY) },
+      };
+    }
+    return n;
+  });
+
+  return {
+    nodes: [...next.filter(isDomainGroupNode), ...next.filter((n) => !isDomainGroupNode(n))],
+    count: members.length,
   };
 }

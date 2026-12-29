@@ -22,6 +22,7 @@ import {
   getDomainTheme,
 } from "@/lib/domainThemes";
 import { WorkflowContext } from "@/context/WorkflowContext";
+import { fitDomainToMembers } from "@/lib/autoLayout";
 import { toast } from "sonner";
 
 export interface DomainGroupNodeData {
@@ -59,7 +60,7 @@ function DomainGroupNode({
   const IconComponent = ICON_MAP[iconName] || Layers;
 
   const { addedNodes, setAddedNodes, setSelectedNode } = useContext(WorkflowContext);
-  const { getNode } = useReactFlow();
+  const { getNode, getNodes } = useReactFlow();
 
   // Find all member tables belonging to this domain
   const memberNodes = (addedNodes || []).filter(
@@ -69,51 +70,13 @@ function DomainGroupNode({
   // Auto-fit container boundary to snugly wrap all member nodes
   const handleFitToChildren = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (memberNodes.length === 0) {
+    const { nodes: fitted, count } = fitDomainToMembers(getNodes(), id);
+    if (count === 0) {
       toast.info("No tables currently inside this domain boundary");
       return;
     }
-
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-
-    memberNodes.forEach((node: any) => {
-      // In React Flow, child position is relative to parent
-      const posX = node.position.x;
-      const posY = node.position.y;
-      const w = node.measured?.width || node.width || 300;
-      const h = node.measured?.height || node.height || 200;
-
-      minX = Math.min(minX, posX);
-      minY = Math.min(minY, posY);
-      maxX = Math.max(maxX, posX + w);
-      maxY = Math.max(maxY, posY + h);
-    });
-
-    const padding = 45;
-    const headerOffset = 65; // space for header
-
-    // Calculate new width & height
-    const newWidth = Math.max(360, maxX + padding);
-    const newHeight = Math.max(240, maxY + padding);
-
-    setAddedNodes((nds: any[]) =>
-      (nds || []).map((n) =>
-        n.id === id
-          ? {
-              ...n,
-              style: {
-                ...(n.style || {}),
-                width: newWidth,
-                height: newHeight,
-              },
-            }
-          : n
-      )
-    );
-    toast.success(`Domain container resized to fit ${memberNodes.length} tables`);
+    setAddedNodes(fitted);
+    toast.success(`Domain container resized to fit ${count} ${count === 1 ? "table" : "tables"}`);
   };
 
   // Ungroup: detach all child tables back to absolute canvas coordinates and remove container
