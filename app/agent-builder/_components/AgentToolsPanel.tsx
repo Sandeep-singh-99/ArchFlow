@@ -53,8 +53,11 @@ import { UserDetailContext } from "@/context/UserDetailContext";
 import { useAuth } from "@clerk/nextjs";
 import { getUserPlanCode, canAccessFeature, notifyFeatureLocked } from "@/lib/planAccess";
 import PlanUpgradeModal from "@/components/plans/PlanUpgradeModal";
+import { getSchemaType } from "@/lib/schemaClassifier";
+import type { Agent } from "@/types/AgentTypes";
 
-export default function AgentToolsPanel() {
+export default function AgentToolsPanel({ agentDetail }: { agentDetail?: Agent }) {
+  const isNoSql = getSchemaType(agentDetail) === "nosql";
   const { setAddedNodes, setSelectedNode } = useContext(WorkflowContext);
   const { screenToFlowPosition, getNodes, setCenter, getZoom } = useReactFlow();
   const [open, setOpen] = useState(false);
@@ -439,14 +442,17 @@ export default function AgentToolsPanel() {
           sideOffset={8}
           className="w-[370px] p-2 shadow-2xl border-border bg-card/98 backdrop-blur-xl rounded-xl z-50 animate-in fade-in zoom-in-95 max-h-[85vh] overflow-y-auto"
         >
-          <Tabs defaultValue="sql" className="w-full">
-            <TabsList className="grid grid-cols-4 mb-2 h-8 p-0.5 bg-muted/60">
-              <TabsTrigger value="sql" className="text-xs font-semibold py-1">
-                SQL
-              </TabsTrigger>
-              <TabsTrigger value="nosql" className="text-xs font-semibold py-1">
-                NoSQL
-              </TabsTrigger>
+          <Tabs key={isNoSql ? "nosql" : "sql"} defaultValue={isNoSql ? "nosql" : "sql"} className="w-full">
+            <TabsList className="grid grid-cols-3 mb-2 h-8 p-0.5 bg-muted/60">
+              {!isNoSql ? (
+                <TabsTrigger value="sql" className="text-xs font-semibold py-1">
+                  SQL
+                </TabsTrigger>
+              ) : (
+                <TabsTrigger value="nosql" className="text-xs font-semibold py-1">
+                  NoSQL
+                </TabsTrigger>
+              )}
               <TabsTrigger value="domains" className="text-xs font-semibold py-1 text-emerald-600 dark:text-emerald-400">
                 Domains
               </TabsTrigger>
@@ -456,7 +462,7 @@ export default function AgentToolsPanel() {
             </TabsList>
 
             {/* SQL NODES */}
-            <TabsContent value="sql" className="space-y-1 focus-visible:outline-none">
+            {!isNoSql && <TabsContent value="sql" className="space-y-1 focus-visible:outline-none">
               <DropdownMenuLabel className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground px-2 py-0.5">
                 Relational Objects
               </DropdownMenuLabel>
@@ -540,25 +546,10 @@ export default function AgentToolsPanel() {
                   </div>
                 </div>
               </DropdownMenuItem>
-
-              <DropdownMenuItem
-                onClick={addEnumNode}
-                className="flex items-center gap-3 p-2 rounded-lg cursor-pointer hover:bg-muted transition-colors"
-              >
-                <div className="p-2 rounded-md bg-fuchsia-500/15 text-fuchsia-600 dark:text-fuchsia-400 shrink-0">
-                  <ListFilter className="h-4 w-4" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="font-semibold text-xs text-foreground">Enum Type</div>
-                  <div className="text-[11px] text-muted-foreground truncate">
-                    User-defined custom enumerated types
-                  </div>
-                </div>
-              </DropdownMenuItem>
-            </TabsContent>
+            </TabsContent>}
 
             {/* NOSQL NODES */}
-            <TabsContent value="nosql" className="space-y-1 focus-visible:outline-none">
+            {isNoSql && <TabsContent value="nosql" className="space-y-1 focus-visible:outline-none">
                             <DropdownMenuLabel className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground px-2 py-0.5">
                 Document & NoSQL Objects
               </DropdownMenuLabel>
@@ -657,7 +648,7 @@ export default function AgentToolsPanel() {
                   </div>
                 </div>
               </DropdownMenuItem>
-            </TabsContent>
+            </TabsContent>}
 
             {/* DOMAIN SUBGRAPH CONTAINERS */}
             <TabsContent value="domains" className="space-y-1 focus-visible:outline-none">
@@ -723,6 +714,21 @@ export default function AgentToolsPanel() {
                   <div className="font-semibold text-xs text-foreground">Database / Schema</div>
                   <div className="text-[11px] text-muted-foreground truncate">
                     Group objects by database or namespace
+                  </div>
+                </div>
+              </DropdownMenuItem>
+
+              <DropdownMenuItem
+                onClick={addEnumNode}
+                className="flex items-center gap-3 p-2 rounded-lg cursor-pointer hover:bg-muted transition-colors"
+              >
+                <div className="p-2 rounded-md bg-fuchsia-500/15 text-fuchsia-600 dark:text-fuchsia-400 shrink-0">
+                  <ListFilter className="h-4 w-4" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="font-semibold text-xs text-foreground">Enum Type</div>
+                  <div className="text-[11px] text-muted-foreground truncate">
+                    Custom enumerated types (SQL & NoSQL)
                   </div>
                 </div>
               </DropdownMenuItem>

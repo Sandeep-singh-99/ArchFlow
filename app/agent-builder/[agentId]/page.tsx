@@ -250,7 +250,7 @@ export default function AgentBuilder() {
 
           {/* Left Palette: System Components */}
           <Panel position="top-left" className="flex flex-col gap-2 z-30">
-            <AgentToolsPanel />
+            <AgentToolsPanel agentDetail={agentDetail} />
           </Panel>
 
           {/* Right Inspector: Node Specifications (only visible when a node is selected) */}
