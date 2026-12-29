@@ -1455,54 +1455,6 @@ export default function SettingPanel({
             </div>
 
             <div className="space-y-1.5">
-              {(() => {
-                const presets = [
-                  { id: "sm", label: "S", px: 14 },
-                  { id: "base", label: "M", px: 20 },
-                  { id: "lg", label: "L", px: 30 },
-                  { id: "xl", label: "XL", px: 42 },
-                  { id: "2xl", label: "2XL", px: 56 },
-                ];
-                const raw = formData.fontSize;
-                const currentPx = typeof raw === "number" ? Math.round(raw) : presets.find((p) => p.id === raw)?.px ?? 20;
-                return (
-                  <>
-                    <div className="flex items-center justify-between">
-                      <Label className="text-xs text-muted-foreground">Font Size</Label>
-                      <input
-                        type="number"
-                        min={10}
-                        max={200}
-                        value={currentPx}
-                        onChange={(e) => updateNodeData({ fontSize: Math.min(200, Math.max(10, Number(e.target.value) || 20)) })}
-                        className="w-16 h-6 px-1.5 text-[11px] font-mono text-right rounded border border-border bg-background text-foreground"
-                        aria-label="Font size in pixels"
-                      />
-                    </div>
-                    <div className="grid grid-cols-5 gap-1.5">
-                      {presets.map((size) => (
-                        <button
-                          key={size.id}
-                          type="button"
-                          title={`${size.label} (${size.px}px)`}
-                          onClick={() => updateNodeData({ fontSize: size.px })}
-                          className={`py-1.5 px-1 rounded-md border transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
-                            currentPx === size.px
-                              ? "bg-primary text-primary-foreground border-primary font-bold shadow-xs scale-105"
-                              : "bg-muted/40 hover:bg-muted text-muted-foreground border-border/60 hover:text-foreground"
-                          }`}
-                        >
-                          <span className="text-xs font-semibold">{size.label}</span>
-                          <span className="text-[9px] font-mono opacity-70">{size.px}px</span>
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                );
-              })()}
-            </div>
-
-            <div className="space-y-1.5">
               <Label className="text-xs text-muted-foreground">Text Color</Label>
               <div className="flex items-center gap-1.5">
                 {[
