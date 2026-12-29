@@ -14,20 +14,15 @@ export interface TextNodeData {
   hasBackground?: boolean;
 }
 
+import type { Node } from "@xyflow/react";
+
 function TextNode({ id, data, selected }: { id: string; data: TextNodeData; selected?: boolean }) {
-  const { setAddedNodes } = useContext(WorkflowContext) || {};
-  const initialText = data?.text || data?.label || "Text note";
-  const [text, setText] = useState<string>(initialText);
+  const { setAddedNodes, setSelectedNode } = useContext(WorkflowContext) || {};
+  const externalText = data?.text ?? data?.label ?? "Text note";
+  const [draftText, setDraftText] = useState<string>(externalText);
   const [isEditing, setIsEditing] = useState<boolean>(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-
-  useEffect(() => {
-    if (data?.text !== undefined && data.text !== text) {
-      setText(data.text);
-    } else if (data?.label !== undefined && !data?.text && data.label !== text) {
-      setText(data.label);
-    }
-  }, [data?.text, data?.label]);
+  const text = isEditing ? draftText : externalText;
 
   useEffect(() => {
     if (isEditing && textareaRef.current) {
@@ -38,26 +33,44 @@ function TextNode({ id, data, selected }: { id: string; data: TextNodeData; sele
     }
   }, [isEditing]);
 
-  const commitText = (newVal: string) => {
-    const trimmed = newVal.trim();
-    const finalVal = trimmed.length > 0 ? newVal : "Text note";
-    setText(finalVal);
+  const syncTextToNode = (newVal: string) => {
     if (setAddedNodes) {
-      setAddedNodes((nodes: any[]) =>
+      setAddedNodes((nodes: Node[]) =>
         (nodes || []).map((n) =>
           n.id === id
             ? {
                 ...n,
                 data: {
                   ...n.data,
-                  text: finalVal,
-                  label: finalVal.slice(0, 30),
+                  text: newVal,
+                  label: newVal.slice(0, 30),
                 },
               }
             : n
         )
       );
     }
+    if (setSelectedNode) {
+      setSelectedNode((prev: Node | null) =>
+        prev && prev.id === id
+          ? {
+              ...prev,
+              data: {
+                ...prev.data,
+                text: newVal,
+                label: newVal.slice(0, 30),
+              },
+            }
+          : prev
+      );
+    }
+  };
+
+  const commitText = (newVal: string) => {
+    const trimmed = newVal.trim();
+    const finalVal = trimmed.length > 0 ? newVal : "Text note";
+    setDraftText(finalVal);
+    syncTextToNode(finalVal);
   };
 
   const sizeMap: Record<string, { className: string; style: React.CSSProperties }> = {
@@ -128,15 +141,18 @@ function TextNode({ id, data, selected }: { id: string; data: TextNodeData; sele
           <textarea
             ref={textareaRef}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setDraftText(e.target.value);
+              syncTextToNode(e.target.value);
+            }}
             onBlur={() => {
               setIsEditing(false);
-              commitText(text);
+              commitText(draftText);
             }}
             onKeyDown={(e) => {
               if (e.key === "Escape") {
                 setIsEditing(false);
-                commitText(text);
+                commitText(draftText);
               }
             }}
             style={currentSize.style}
@@ -149,6 +165,7 @@ function TextNode({ id, data, selected }: { id: string; data: TextNodeData; sele
         <div
           onDoubleClick={(e) => {
             e.stopPropagation();
+            setDraftText(externalText);
             setIsEditing(true);
           }}
           style={currentSize.style}

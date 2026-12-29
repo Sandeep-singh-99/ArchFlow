@@ -76,6 +76,21 @@ export default function SettingPanel({
           columns: normalizedColumns,
           name: nodeData.name !== undefined ? nodeData.name : (nodeData.label || ""),
         });
+      } else if (selectedNode.type === "TextNode" || selectedNode.type === "Text") {
+        // Keep panel textarea in sync when the user types directly on the TextNode
+        const liveText = selectedNode.data?.text;
+        if (typeof liveText === "string") {
+          setFormData((prev: any) =>
+            prev.text === liveText
+              ? prev
+              : {
+                  ...prev,
+                  text: liveText,
+                  name: liveText.slice(0, 30),
+                  label: liveText.slice(0, 30),
+                }
+          );
+        }
       }
     } else {
       lastSelectedIdRef.current = null;
@@ -90,28 +105,26 @@ export default function SettingPanel({
     const newFormData = { ...formData, ...updatedFields };
     setFormData(newFormData);
 
-    const resolvedLabel = newFormData.name !== undefined ? newFormData.name : (newFormData.label ?? "");
     const currentNodes = addedNodes || [];
-    const updated = currentNodes.map((n: any) =>
-      n.id === selectedNode.id
-        ? {
-            ...n,
-            data: {
-              ...n.data,
-              ...newFormData,
-              label: resolvedLabel,
-            },
-          }
-        : n
-    );
+    let updatedSelectedData: any = null;
+    const updated = currentNodes.map((n: any) => {
+      if (n.id !== selectedNode.id) return n;
+      const mergedData = { ...n.data, ...updatedFields };
+      const resolvedLabel =
+        mergedData.name !== undefined ? mergedData.name : (mergedData.label ?? "");
+      updatedSelectedData = { ...mergedData, label: resolvedLabel };
+      return {
+        ...n,
+        data: updatedSelectedData,
+      };
+    });
 
     setAddedNodes(updated);
     setSelectedNode({
       ...selectedNode,
-      data: {
+      data: updatedSelectedData || {
         ...selectedNode.data,
-        ...newFormData,
-        label: resolvedLabel,
+        ...updatedFields,
       },
     });
     onSave(updated);
